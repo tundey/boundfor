@@ -80,6 +80,20 @@ export async function listStudents() {
   return list;
 }
 
+// Administrators only: every student and account, without the colleges, and one full record at a time.
+export async function listRecords() { const [people, students] = await Promise.all(['users', 'students'].map(async k => rows(await getDocs(collection(db, k))))); return { people, students }; }
+export async function getStudent(id) {
+  const d = await getDoc(doc(db, 'students', id)); if (!d.exists()) return null;
+  const s = { ...d.data(), id }; [s.colleges, s.scholarships] = (await Promise.all(['colleges', 'scholarships'].map(k => getDocs(collection(db, 'students', id, k))))).map(rows); return s;
+}
+export const savePerson = (id, p) => updateDoc(doc(db, 'users', id), { name: p.name, city: p.city, state: p.state });
+const leave = (s, uid, next) => updateDoc(doc(db, 'students', s.id), { parentUids: arrayRemove(uid), ['parentNames.' + uid]: S.deleteField(), ...(next ? { createdBy: next } : {}) });
+// Deletes someone's data for them. Their Google sign-in can be removed only in the Firebase console.
+export async function deletePerson(plan, id, linked) {
+  for (const { student: s, action, next } of plan(linked, id)) { if (action === 'delete') { const full = await getStudent(s.id); if (full) await deleteStudent(full); } else await leave(s, id, next); }
+  await deleteDoc(doc(db, 'users', id));
+}
+export const signInsPage = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/users`;
 const info = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, major: s.major || '', gradYear: s.gradYear || '' });
 export async function createStudent(s, asStudent) {
   const ref = doc(collection(db, 'students')), code = makeCode(), b = writeBatch(db);
@@ -124,7 +138,7 @@ export async function deleteAccount(plan) {
   const uid = me().uid, email = me().email.toLowerCase();
   for (const { student: s, action, next } of plan(await listStudents(), uid)) {
     if (action === 'delete') await deleteStudent(s);
-    else await updateDoc(doc(db, 'students', s.id), { parentUids: arrayRemove(uid), ['parentNames.' + uid]: S.deleteField(), ...(next ? { createdBy: next } : {}) });
+    else await leave(s, uid, next);
   }
   await deleteDoc(doc(db, 'users', uid));
   if (await isAdmin()) await deleteDoc(doc(db, 'admins', email));

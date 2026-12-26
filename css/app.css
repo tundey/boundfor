@@ -135,7 +135,8 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 .wipes li p{font-weight:400;margin:2px 0 0;max-width:460px}.wipes li.here{background:var(--soft);box-shadow:0 0 0 8px var(--soft)}
 .prose{max-width:680px;margin-top:10px}.prose h2{font-size:20px;margin:26px 0 8px}.prose p{margin:8px 0 0}.prose ul{margin:0;padding-left:20px;display:grid;gap:7px}
 nav a:has(.dot){position:relative}.dot{position:absolute;top:6px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--amber)}.backup{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-top:16px}.backup p{margin:0;max-width:620px}
-.wipes button{white-space:nowrap;flex:none}#codesay.good{color:var(--green);font-weight:600}#codesay.bad{color:var(--red);font-weight:600}
+.wipes button{white-space:nowrap;flex:none}.recs{max-width:860px}.recs li{flex-wrap:wrap}.recs li>div:first-child{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}.recs li[hidden]{display:none}
+#codesay.good{color:var(--green);font-weight:600}#codesay.bad{color:var(--red);font-weight:600}
 .losing{margin:0;padding-left:20px;display:grid;gap:6px}
 .zone{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
 

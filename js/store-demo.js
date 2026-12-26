@@ -8,7 +8,10 @@ const col = (cid, schoolId, name, city, state, status, dateApplied, dateOffered,
 const award = (name, source, type, years, collegeId = '') => ({ id: id(), name, source, type, years, collegeId });
 
 const db = {
-  users: {}, admins: ['sample@boundfor.app', 'robin@example.com'], settings: { growth: 3, year: '2027-28', lastBackup: new Date(Date.now() - 34 * 864e5).toISOString().slice(0, 10) }, ranks: null,
+  users: { p1: { role: 'parent', name: 'Sam Ellis', city: 'Columbia', state: 'MD', email: 'sample@boundfor.app' }, p2: { role: 'parent', name: 'Robin Ellis', city: 'Columbia', state: 'MD', email: 'robin@example.com' },
+    s1: { role: 'student', name: 'Maya Ellis', city: 'Columbia', state: 'MD', email: 'maya@example.com' }, s3: { role: 'student', name: 'Avery Ellis', city: 'Columbia', state: 'MD', email: 'avery@example.com' },
+    p9: { role: 'parent', name: 'Chris Lee', city: 'Bowie', state: 'MD', email: 'chris.lee@example.com' }, a1: { role: 'admin', name: 'Casey Morgan', city: '', state: '', email: 'casey@example.com' } },
+  admins: ['sample@boundfor.app', 'casey@example.com'], settings: { growth: 3, year: '2027-28', lastBackup: new Date(Date.now() - 34 * 864e5).toISOString().slice(0, 10) }, ranks: null,
   students: [
     { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', major: '5138', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1', createdBy: 'p1',
       colleges: [
@@ -31,10 +34,13 @@ const db = {
         col('c8', 163268, 'University of Maryland, Baltimore County', 'Baltimore', 'MD', 'accepted', '2026-10-24', '2026-12-02', true, costs(13200, 14700, 1200, 3300), 74, { steps: { moveIn: '2027-08-25', done: { deposit: true, awards: true, housing: true, orientation: true, health: true, transcript: true, scores: true }, dates: { deposit: '2026-12-15', housing: '2026-12-18' }, skip: {}, own: [] },
           aid: [{ id: 'a5', kind: 'grant', name: 'College grant', years: [3000, 3000, 3000, 3000] }], contacts: [{ id: 'k3', name: 'Taylor Brooks', area: 'Admissions', title: 'Admissions counselor', email: 'admissions@example.com', phone: '', last: '2026-12-15', note: 'Confirmed the deposit arrived.' }, { id: 'k4', name: 'Morgan Lee', area: 'Other', title: 'Housing office', email: 'housing@example.com', phone: '(555) 010-0177', last: '', note: '' }], programs: [{ c: '2601', t: 'Biology', n: 330, p: 52000, y: 4, d: 19000 }] }),
         col('c9', 163851, 'Salisbury University', 'Salisbury', 'MD', 'declined', '2026-10-24', '2026-12-05', true, costs(10800, 13900, 1200, 3300), 60)],
-      scholarships: [award('Merit scholarship', 'school', 'merit', [6000, 6000, 6000, 6000], 'c8'), award('Library volunteer award', 'external', 'merit', [1000, 0, 0, 0])] }]
+      scholarships: [award('Merit scholarship', 'school', 'merit', [6000, 6000, 6000, 6000], 'c8'), award('Library volunteer award', 'external', 'merit', [1000, 0, 0, 0])] },
+    // A second family, which only administrators can open.
+    { id: 'dana', name: 'Dana Lee', email: '', city: 'Bowie', state: 'MD', side: 'w', major: 'undecided', gradYear: '2028', code: 'DANA3H6W', parentUids: ['p9'], parentNames: { p9: 'Chris Lee' }, studentUid: null, createdBy: 'p9',
+      colleges: [col('c10', 164076, 'Towson University', 'Towson', 'MD', 'planning', '', '', true, costs(12100, 15300, 1200, 3400), 64)], scholarships: [] }]
 };
 const SAMPLE = clone(db.students);
-const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], avery: ['s3', 'Avery Ellis'] };
+const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], avery: ['s3', 'Avery Ellis'], admin: ['a1', 'Casey Morgan'] };
 const gone = new Set();   // people who deleted their account
 let user = null, tell = () => {};
 export const demo = true;
@@ -42,14 +48,15 @@ export const onUser = fn => { tell = fn; fn(user); };
 export async function signIn(as = 'parent') {
   if (as === 'student') as = 'maya';
   const [uid, displayName] = PEOPLE[as] || ['n' + id(), 'New Person'];
-  user = { uid, email: uid[0] === 's' ? as + '@example.com' : uid === 'p1' ? 'sample@boundfor.app' : 'you@example.com', displayName };
+  user = { uid, email: uid[0] === 's' ? as + '@example.com' : uid === 'p1' ? 'sample@boundfor.app' : uid === 'a1' ? 'casey@example.com' : 'you@example.com', displayName };
   // Someone who deleted their account comes back when they are previewed again.
   if (PEOPLE[as] && !db.users[uid]) for (const o of SAMPLE) { const now = db.students.find(s => s.id === o.id);
     if (as === o.id && !now) db.students.push(clone(o));
-    else if (as === 'parent' && now && gone.has(uid) && !now.parentUids.includes(uid)) { now.parentUids.unshift(uid); now.parentNames[uid] = displayName; } }
+    else if (as === 'parent' && now && o.parentUids.includes(uid) && gone.has(uid) && !now.parentUids.includes(uid)) { now.parentUids.unshift(uid); now.parentNames[uid] = displayName; } }
   gone.delete(uid);
   const s = db.students.find(s => s.id === as); if (s) s.studentUid = uid;   // Jordan has no sign-in until someone previews as him, so his code can be tried on the sign-up form
-  if (as !== 'new') db.users[user.uid] ??= { role: as === 'parent' ? 'parent' : 'student', name: user.displayName, city: 'Columbia', state: 'MD', email: user.email };
+  if (as !== 'new') db.users[user.uid] ??= { role: as === 'parent' || as === 'admin' ? as : 'student', name: user.displayName, city: as === 'admin' ? '' : 'Columbia', state: as === 'admin' ? '' : 'MD', email: user.email };
+  if (as === 'admin' && !db.admins.includes(user.email)) db.admins.push(user.email);
   tell(user);
 }
 export const signOut = async () => { user = null; tell(null); };
@@ -70,6 +77,14 @@ export const discard = () => signOut();
 export const saveProfile = async p => { db.users[user.uid] = { ...p, email: user.email }; };
 export const isAdmin = async () => db.admins.includes(user.email);
 export const listStudents = async () => clone(db.students.filter(s => s.parentUids.includes(user.uid) || s.studentUid === user.uid)).sort((a, b) => a.name.localeCompare(b.name));
+export const listRecords = async () => clone({ people: Object.entries(db.users).map(([id, u]) => ({ id, ...u })), students: db.students });
+export const getStudent = async sid => { const s = db.students.find(s => s.id === sid); return s ? clone(s) : null; };
+export const savePerson = async (uid, p) => { Object.assign(db.users[uid], { name: p.name, city: p.city, state: p.state }); };
+export async function deletePerson(plan, uid, linked) {
+  for (const { student: s, action, next } of plan(linked, uid)) { if (action === 'delete') await deleteStudent(s); else { await unlinkParent(s.id, uid); if (next) get(s.id).createdBy = next; } }
+  delete db.users[uid]; gone.add(uid);
+}
+export const signInsPage = 'https://console.firebase.google.com/';
 const get = sid => db.students.find(s => s.id === sid);
 const pick = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, major: s.major || '', gradYear: s.gradYear || '' });
 export async function createStudent(s, asStudent) {

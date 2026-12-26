@@ -36,7 +36,13 @@ const STATES = 'AL Alabama|AK Alaska|AS American Samoa|AZ Arizona|AR Arkansas|CA
 let user, me, admin = false, students = [], settings = {}, compare = {};
 const growth = () => Number(settings.growth ?? 3);
 const own = () => students.find(s => s.studentUid === user.uid);
-const isStudent = () => me.role === 'student';
+// visiting marks a record an administrator opened from Records. It is not one of their own students.
+const visiting = () => students.find(s => s.visiting), adminOnly = () => me?.role === 'admin';
+const isStudent = () => me.role === 'student' && !visiting();
+async function loadStudents() {
+  const list = await store.listStudents(), v = visiting(); if (!v || list.some(s => s.id === v.id)) return list;
+  const now = await store.getStudent(v.id); return now ? [...list, { ...now, visiting: true }] : list;
+}
 
 /* ---------- small shared pieces ---------- */
 let toastTimer;
@@ -77,12 +83,13 @@ function form({ title, body, save = 'Save', onSave, danger, onDanger, ready }) {
   ready?.(f, close); return d;
 }
 const ask = (title, text, yes, fn) => form({ title, body: `<p>${text}</p>`, save: yes, onSave: fn });
-async function reload(msg) { students = await store.listStudents(); await route(); if (msg) toast(msg); }
+let turn = 0;   // when two saves overlap, only the latest one redraws, so nothing typed meanwhile is lost
+async function reload(msg) { const mine = ++turn, list = await loadStudents(); if (mine === turn) { students = list; await route(); } if (msg) toast(msg); }
 
 /* ---------- navigation ---------- */
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
-  const links = [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
+  const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
   <div class="menu"><button aria-expanded="false" aria-haspopup="true"><span>${esc(me.name)}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
@@ -99,7 +106,7 @@ addEventListener('resize', pinNav);
 // Out of the sample family: to Google sign-in on the live site, or to the sign-up form in the demo build.
 const leave = () => { if (look) location.href = location.pathname; else { store.signIn('new'); scrollTo(0, 0); } };
 const lookAround = as => { if (store.demo) store.signIn(as); else location.href = location.pathname + '?preview=' + as; };
-const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><ul class="who">${[['parent', 'Sam, a parent', 'Follows all three students'], ['maya', 'Maya, a student', 'Choosing between three offers'], ['jordan', 'Jordan, a student', 'Accepted an offer, with steps left to do'], ['avery', 'Avery, a student', 'All set for college']].map(([k, n, t]) => `<li><button type="button" data-as="${k}">${n}<small>${t}</small></button></li>`).join('')}</ul></div>`;
+const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><ul class="who">${[['parent', 'Sam, a parent', 'Follows all three students'], ['maya', 'Maya, a student', 'Choosing between three offers'], ['jordan', 'Jordan, a student', 'Accepted an offer, with steps left to do'], ['avery', 'Avery, a student', 'All set for college'], ...(firebaseConfig ? [] : [['admin', 'Casey, an administrator', 'Not a parent or student. Shown only in this preview']])].map(([k, n, t]) => `<li><button type="button" data-as="${k}">${n}<small>${t}</small></button></li>`).join('')}</ul></div>`;
 addEventListener('click', e => { const m = $('.menu div'); if (m && !m.hidden && !e.target.closest('.menu')) m.hidden = true; });
 addEventListener('keydown', e => { const m = $('.menu div'); if (e.key === 'Escape' && m) m.hidden = true; });
 
@@ -131,7 +138,7 @@ document.addEventListener('visibilitychange', checkUpdate); addEventListener('on
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (store.demo || !me || !navigator.onLine || Date.now() - hiddenAt < 60000 || $('dialog') || /^#(profile|admin)/.test(location.hash)) return;
+  if (store.demo || !me || !navigator.onLine || Date.now() - hiddenAt < 60000 || $('dialog') || /^#(profile|admin|records)/.test(location.hash) || adminOnly() && !visiting()) return;
   try { await reload(); } catch (e) { console.warn(e); }
 });
 
@@ -139,16 +146,23 @@ let last;
 async function route() {
   if (location.hash === '#privacy') { if (me) drawNav('privacy'); else nav.innerHTML = ''; privacyPage(); if (last !== 'privacy') scrollTo(0, 0); last = 'privacy'; return; }
   if (!user) return login();
-  if (!me || !me.name?.trim() || !me.state || (isStudent() && !own())) return welcome();   // no account without a name and state
+  if (!/^#(student|college)-/.test(location.hash) && visiting()) students = students.filter(s => !s.visiting);
+  if (!me || !me.name?.trim() || (adminOnly() ? !admin : !me.state) || (isStudent() && !own())) return welcome();   // no account without a name and state
   const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college)-(.+)$/) || [];
-  let view = kind || h; if (view === 'admin' && !admin) view = 'dashboard';
-  drawNav(['student', 'college'].includes(view) ? 'dashboard' : view === 'print' ? 'compare' : view);
+  let view = kind || h; if (['admin', 'records'].includes(view) && !admin) view = 'dashboard';
+  if (adminOnly() && ['dashboard', 'compare', 'print'].includes(view)) view = 'records';
+  if (view === 'student' && admin && !students.some(s => s.id === id)) {
+    page.innerHTML = '<p class="loading">Opening the record</p>'; let s = null; try { s = await store.getStudent(id); } catch (x) { toast(problem(x)); }
+    if (location.hash.slice(1) !== h) return; if (!s) return go('records'); students = [...students.filter(x => !x.visiting), { ...s, visiting: true }];
+  }
+  drawNav(['student', 'college', 'records'].includes(view) && (view === 'records' || visiting()) ? (adminOnly() ? 'records' : 'admin') : ['student', 'college'].includes(view) ? 'dashboard' : view === 'print' ? 'compare' : view);
   if (view === 'student' && students.some(s => s.id === id)) studentPage(students.find(s => s.id === id));
   else if (view === 'college' && students.some(s => s.colleges.some(c => c.id === id))) { const s = students.find(s => s.colleges.some(c => c.id === id)); collegePage(s, s.colleges.find(c => c.id === id)); }
   else if (view === 'compare') comparePage();
   else if (view === 'print') printPage();
   else if (view === 'profile') profilePage();
   else if (view === 'admin') await adminPage();
+  else if (view === 'records' || adminOnly()) await recordsPage();
   else isStudent() ? studentPage(own()) : parentPage();
   if (last !== h) { scrollTo(0, 0); if (last) page.focus({ preventScroll: true }); last = h; }
   if (showKid) { const li = page.querySelector(`[data-kid="${CSS.escape(showKid)}"]`); showKid = ''; if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('here'); $('button, a', li)?.focus({ preventScroll: true }); } }
@@ -161,12 +175,12 @@ const go = h => location.hash.slice(1) === h ? route() : location.hash = h;
 const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
   <h2>What BoundFor keeps</h2><ul><li><b>About you:</b> your name, city, state, whether you are a parent or student, and the email on your Google account.</li><li><b>About each student:</b> name, city, state, email if entered, graduation year, intended major, and whether to show men’s or women’s teams.</li><li><b>What your family enters:</b> colleges, application results, costs, scholarships, aid, deadlines, notes, and contacts such as coaches.</li></ul>
   <p>It never sees your Google password. It does not ask for grades, test scores, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
-  <h2>Who can see it</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open every record, to run the app and fix problems.</li></ul>
+  <h2>Who can see it</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open, change and delete every record, to run the app, fix problems and answer requests.</li></ul>
   <p>Other families cannot see it. There are no ads and no tracking, and your data is not sold.</p>
   <h2>Where it is</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
   <p>Like any website, these services can see the internet address of the device you use.</p>
   <h2>Getting a copy, or deleting it</h2><p>Your Profile page has both. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
-  <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too.</p>
+  <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too. If you can’t sign in, write and an administrator will delete your data for you.</p>
   <h2>Who it’s for</h2><p>BoundFor is for high school students and their parents or guardians, and everyone confirms that when signing up. It is not for children under 13. New families join by invitation. The invitation code is not kept on your profile.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
 function privacyPage() {
@@ -209,38 +223,40 @@ function welcome() {
   const role = me?.role || '', needs = !me && !admin, sent = invited();
   page.innerHTML = `<div class="wrap"><section><h1>Set up your account</h1></section><section><form id="setup" class="fields" novalidate>
   <label class="wide" id="codebox">${needs ? 'Invitation code' : 'Student code'} <small>${needs ? 'New families need an invitation. If your family already uses BoundFor, enter the student code instead.' : 'Only if a parent already created your record. It brings in everything they entered.'}</small><input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-2345" style="max-width:240px" value="${esc(needs && sent ? K.showCode(sent) : '')}"><small id="codesay" role="status">${needs && store.sampleInvite ? `In this preview, use ${K.showCode(store.sampleInvite)}` : ''}</small></label>
-  <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label></div></fieldset>
+  <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label>${admin ? '<label><input type="radio" name="role" value="admin">Administrator only</label>' : ''}</div></fieldset>
   ${personFields(me || {}, user.displayName || undefined)}<label>Email<input placeholder="${esc(user.email)}" readonly aria-label="Email, from your Google account: ${esc(user.email)}"></label>
   <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}</div>
   <label class="check wide"><input type="checkbox" name="hs">I’m a high school student, or the parent or guardian of one.</label>
   <p class="err wide" role="alert"></p><p class="small muted wide">See <a href="#privacy">what BoundFor keeps and who can see it</a>.</p><div class="actions wide"><button class="go">Create account</button></div></form></section><section>${LOOK}</section></div>`;
   page.querySelectorAll('[data-as]').forEach(b => b.onclick = () => lookAround(b.dataset.as));
   const f = $('#setup'), stu = $('#stu'), box = $('#codebox'), say = $('#codesay'), hint = say.textContent; let found = null, asked = '';
-  const sync = () => { const kid = f.role.value === 'student', joins = found?.kind === 'student' || (!needs && f.code.value); stu.hidden = !kid || joins; f.side.required = kid && !joins; box.hidden = !needs && !kid; };
+  const sync = () => { const boss = f.role.value === 'admin'; for (const k of ['city', 'state', 'hs']) f[k].closest('label').hidden = boss; f.city.required = f.state.required = !boss;
+    const kid = f.role.value === 'student', joins = found?.kind === 'student' || (!needs && f.code.value); stu.hidden = !kid || joins; f.side.required = kid && !joins; box.hidden = !needs && !kid; };
   // Looks the code up once it is complete, so the form can show only what that person needs.
   const look = async () => { const code = K.cleanCode(f.code.value); if (code === asked) return found; asked = code; found = null;
     if (code.length === 8) { const r = await store.checkCode(code).catch(x => ({ error: problem(x) })); if (asked !== code) return found; found = r; }
     say.textContent = !found ? hint : found.error || (found.kind === 'student' ? 'This links you to your family’s student.' : 'Invitation accepted.'); say.className = found?.error ? 'bad' : found ? 'good' : ''; sync(); return found; };
   f.onchange = f.oninput = e => { sync(); if (!e || e.target === f.code) look(); }; sync(); look();
   f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f); err.textContent = '';
-    if (!f.role.value) { err.textContent = 'Choose parent or student.'; return; }
+    const boss = f.role.value === 'admin'; if (!f.role.value) { err.textContent = `Choose parent${admin ? ', student or administrator' : ' or student'}.`; return; }
     if (!user.email) { err.textContent = 'Your Google account did not share an email address. Log out and sign in with an account that has one.'; return; }
-    const need = [['name', 'name'], ['city', 'city'], ['state', 'state']].filter(([k]) => !f[k].value.trim());
+    if (!box.hidden && f.code.value.trim() && !found) { const b = $('.go', f); b.disabled = true; asked = ''; await look(); b.disabled = false; }   // the code decides which fields are needed
+    const need = [['name', 'name'], ['city', 'city'], ['state', 'state']].filter(([k]) => !f[k].value.trim() && !(boss && k !== 'name'));
     if (need.length) { const w = need.map(([, t]) => t); err.textContent = `Enter your ${w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0]}.`; f[need[0][0]].focus(); return; }
     const bad = [...f.elements].find(x => !x.checkValidity()); if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
     const v = Object.fromEntries(new FormData(f)), b = $('.go', f); if (box.hidden) v.code = '';
     if (needs && !me && !v.code.trim()) { err.textContent = 'Enter your invitation code, or your family’s student code.'; f.code.focus(); return; }
-    if (!f.hs.checked) { err.textContent = 'Check the box to confirm this is for a high school student.'; f.hs.focus(); return; }
+    if (!boss && !f.hs.checked) { err.textContent = 'Check the box to confirm this is for a high school student.'; f.hs.focus(); return; }
     b.disabled = true;
     try {
-      let code = null; if (v.code.trim()) { asked = ''; code = await look() || { error: 'A code has eight letters and numbers.' }; if (code.error) { f.code.focus(); throw new Error(code.error); } }
+      let code = null; if (v.code.trim()) { code = found || { error: 'A code has eight letters and numbers.' }; if (code.error) { f.code.focus(); throw new Error(code.error); } }
       if (f.side.required && !v.side) { f.side.focus(); throw new Error('Choose whether to show men’s or women’s teams.'); }
-      const p = { role: v.role, name: v.name.trim(), city: v.city.trim(), state: v.state };
+      const p = { role: v.role, name: v.name.trim(), city: boss ? '' : v.city.trim(), state: boss ? '' : v.state };
       if (needs && !me) await store.register(p, code); else await store.saveProfile(p);
       me = await store.getProfile();   // saved from here on, so trying again does not need the code twice
       if (code?.kind === 'student' && v.role === 'parent') await store.linkByCode(code.code, p.name);
       if (v.role === 'student' && !own()) code?.kind === 'student' ? await store.claimByCode(code.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
-      students = await store.listStudents(); forgetInvite(); go('dashboard');
+      students = await loadStudents(); forgetInvite(); go('dashboard');
     } catch (x) { console.error(x); err.textContent = problem(x); b.disabled = false; } };
 }
 function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" style="margin-right:auto"><img src="img/logo.svg" alt="BoundFor"></span><button class="text">Log out</button></div>`; $('button', nav).onclick = () => me || students.length ? store.signOut() : store.discard(); }
@@ -310,7 +326,7 @@ function moveForm(s, c) {
 // Who can see a student. Parents find it on the student's dashboard, students on their own Profile page.
 const familyAccess = s => `<div style="max-width:560px"><h2 style="margin-bottom:14px">Family access</h2><p class="muted small">${isStudent() ? 'Your student code' : 'Student code'}</p><p class="code">${K.showCode(s.code)}</p><p class="small muted" style="margin:10px 0">A parent signs in, picks “Link with a code” and enters this. Share it only with family.</p>
   <div class="actions"><button id="copy">Copy code</button><button id="fresh" class="text">Replace code</button></div>
-  <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span>${u === user.uid || K.canManage(s, user.uid) ? `<button class="text" data-drop="${esc(u)}">Remove</button>` : ''}</li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
+  <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span>${u === user.uid || s.visiting || K.canManage(s, user.uid) ? `<button class="text" data-drop="${esc(u)}">Remove</button>` : ''}</li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
   ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div>`;
 function wireFamily(s) {
   $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(K.showCode(s.code)); toast('Code copied'); } catch { toast('Your code is ' + K.showCode(s.code)); } };
@@ -321,9 +337,9 @@ function wireFamily(s) {
 function studentPage(s) {
   const done = setFor(s);
   const ext = s.scholarships.filter(x => x.source === 'external');
-  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${done && moveLine(done) ? `<p class="movein">${moveLine(done)}</p>` : ''}${factsOf(s)}
+  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : `<a class="back" href="#${s.visiting ? 'records' : 'dashboard'}">${s.visiting ? 'All records' : 'All students'}</a>`}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${done && moveLine(done) ? `<p class="movein">${moveLine(done)}</p>` : ''}${factsOf(s)}
   <div class="actions">${done ? `<button class="go" id="movein">${done.steps?.moveIn ? 'Change' : 'Set'} move-in day</button>` : '<button class="go" id="add">Add a college</button>'}<button id="award">Add a scholarship</button></div>${isStudent() && !s.parentUids.length ? '<p style="margin-top:14px">No parent is linked yet. Share the code on your <a href="#profile">Profile page</a>.</p>' : ''}</div></div>
-  <div class="wrap">${done ? finishedView(s, done) : `${stepsSection(s, s.colleges.find(c => c.status === 'accepted'))}${s.colleges.length ? timeline(s, s.colleges) : ''}<section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
+  <div class="wrap">${NOTE_VISIT(s)}${done ? finishedView(s, done) : `${stepsSection(s, s.colleges.find(c => c.status === 'accepted'))}${s.colleges.length ? timeline(s, s.colleges) : ''}<section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
   ${s.colleges.length ? `<ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>`}
   ${done && isStudent() ? '' : `<section><div class="${done || isStudent() ? '' : 'cols'}">${done ? '' : `<div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>`}${isStudent() ? '' : familyAccess(s)}</div></section>`}</div>`;
   wireSteps(s, s.colleges.find(c => c.status === 'accepted')); showToday(); if ($('#cal')) $('#cal').onclick = () => calendarForm([[s, done ? [done] : s.colleges]]);
@@ -339,16 +355,16 @@ let showKid = '';   // the student to scroll to when Profile opens from Edit det
 function studentForm(s) {
   form({ title: s ? `Edit ${s.name}` : 'Create a student', save: s ? 'Save changes' : 'Create student',
     body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" placeholder="name@example.com" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}${s ? '<div><button type="button" class="text" id="todelete">Delete this student</button></div>' : ''}`,
-    ready: (f, close) => { if (s) $('#todelete', f).onclick = () => { close(); showKid = s.id; go('profile'); }; },
-    onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); } });
+    ready: (f, close) => { if (s) $('#todelete', f).onclick = () => { close(); if (s.visiting) return deleteForm(s); showKid = s.id; go('profile'); }; },
+    onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await loadStudents(); go('student-' + id); toast('Student created'); } });
 }
 function deleteForm(s) {
   form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
-      onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); go('dashboard'); await reload('Student deleted'); } });
+      onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); const home = s.visiting || location.hash === '#records' ? 'records' : 'dashboard'; students = students.filter(x => x.id !== s.id); go(home); await reload('Student deleted'); } });
 }
 function linkForm() {
   form({ title: 'Link to a student', save: 'Link student', body: '<label>Student code <small>Eight letters and numbers from the student’s Profile page, or another parent’s dashboard</small><input name="code" required autocomplete="off" placeholder="ABCD-2345"></label>',
-    onSave: async v => { const id = await store.linkByCode(v.code, me.name); students = await store.listStudents(); go('student-' + id); toast('Student linked'); } });
+    onSave: async v => { const id = await store.linkByCode(v.code, me.name); students = await loadStudents(); go('student-' + id); toast('Student linked'); } });
 }
 
 /* ---------- colleges ---------- */
@@ -536,7 +552,7 @@ function collegePage(s, c) {
   const m = c.measures || {}, pct = v => Math.round(v * 100) + '%';
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt([c])}<a class="back" href="#${isStudent() ? 'dashboard' : 'student-' + esc(s.id)}">${esc(first(s))}’s colleges</a><h1>${esc(c.name)}</h1><p>${esc(place(c))}</p><div class="actions">${chip(c)}${c.dateOffered && K.hasOffer(c) ? `<span>Offered ${day(c.dateOffered)}</span>` : c.dateApplied ? `<span>Applied ${day(c.dateApplied)}</span>` : ''}</div>
   <div class="actions">${c.status === 'offered' ? `<button class="go" data-to="accepted">Accept this offer</button><button data-to="declined">Turn it down</button>` : c.status === 'planning' ? '<button class="go" id="sent">Mark as applied</button>' : ['applied', 'waitlisted'].includes(c.status) ? `<button class="go" id="offer">Record an offer</button>${s.colleges.some(o => o.status === 'accepted') ? '<button data-to="declined">Withdraw</button>' : ''}` : c.status === 'accepted' ? '<button data-to="offered">Undo acceptance</button>' : ''}<button id="edit">Edit college</button></div></div></div>
-  <div class="wrap">${stepsSection(s, c, true)}<section><div class="cols"><div><div class="head"><h2>Freshman year</h2>${known ? KEY : ''}</div>${known ? `${bar(b)}<table style="margin-top:14px"><tbody>${line(`Tuition and fees<br><span class="small muted">${K.RATES[K.tuitionRate(c, s.state)] || 'In-state or out-of-state not set'}</span>`, k.tuition)}${line(c.combined === false ? 'Housing' : 'Housing and dining', k.housing)}${line('Dining', k.dining)}${line('Books and supplies', k.books)}${line('Travel and personal', k.other)}
+  <div class="wrap">${NOTE_VISIT(s)}${stepsSection(s, c, true)}<section><div class="cols"><div><div class="head"><h2>Freshman year</h2>${known ? KEY : ''}</div>${known ? `${bar(b)}<table style="margin-top:14px"><tbody>${line(`Tuition and fees<br><span class="small muted">${K.RATES[K.tuitionRate(c, s.state)] || 'In-state or out-of-state not set'}</span>`, k.tuition)}${line(c.combined === false ? 'Housing' : 'Housing and dining', k.housing)}${line('Dining', k.dining)}${line('Books and supplies', k.books)}${line('Travel and personal', k.other)}
   <tr class="sum"><td>Total cost of attendance</td><td>${money(b.cost)}</td></tr>${off('merit', 'Merit scholarships from the school', b.merit)}${off('athletic', 'Athletic scholarships from the school', b.athletic)}${off('grant', 'Grants', b.grants)}${off('external', 'External scholarships', b.external)}
   <tr class="sum"><td>Left to pay</td><td class="big">${money(b.left)}</td></tr>${b.loans || b.work ? `${line('Loans offered<br><span class="small muted">Repaid later, with interest</span>', b.loans)}${line('Work-study offered<br><span class="small muted">Earned during the year, not guaranteed</span>', b.work)}<tr class="sum"><td>From savings and income<br><span class="small muted" style="font-weight:400">If you use all of the above</span></td><td>${money(b.cash)}</td></tr>` : ''}</tbody></table>${b.extra ? `<p class="note" style="margin-top:12px">Scholarships and grants are ${money(b.extra)} more than the cost. Ask the school how it handles the difference.</p>` : ''}<p class="small muted" style="margin-top:10px">${c.costSource ? `Published costs from ${esc(c.costSource)}. The award letter will have exact figures.` : 'Costs entered by your family.'}</p>` : '<div class="empty"><h3>No costs yet</h3><p>Add tuition, housing and dining to see what is left to pay.</p><button class="go" id="addcost">Add costs</button></div>'}</div>
   <div><h2 style="margin-bottom:18px">School ratings</h2>${rating('Academics', 'Not rated', K.academicTier(c.academicScore), c.academicScore, [c.academicScore != null && `${c.academicScore} out of 100`, rankText(c), m.grad != null && `${pct(m.grad)} graduate`, m.admit != null && `${pct(m.admit)} admitted`].filter(Boolean).join('. ') || 'Add a rating with Edit college')}${majorBlock(s, c)}
@@ -695,18 +711,20 @@ function whyNot(s) {
   return 'The parent who created this record is no longer linked. You can delete it if you become the only parent linked.';
 }
 function profilePage() {
-  const s = isStudent() && own(), kids = isStudent() ? [] : students;
-  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section>
+  const s = isStudent() && own(), kids = isStudent() ? [] : students, swap = !admin || s ? '' : adminOnly() ? 'parent' : students.length ? '' : 'admin';
+  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${adminOnly() ? `<label>Name<input name="name" required pattern=".*\\S.*" title="Enter a name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>` : personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section>
   ${s ? `<section>${familyAccess(s)}</section>` : ''}
-  <section class="zone"><div><h2>Export my data</h2><p class="muted small">${isStudent() ? 'Downloads a copy of your profile and everything in your record.' : 'Downloads a copy of your profile and everything for each student linked to you.'} It’s an Excel file, which Numbers and Google Sheets can open too.</p></div><button id="mine">Export my data</button></section>
+  <section class="zone"><div><h2>Export my data</h2><p class="muted small">${isStudent() ? 'Downloads a copy of your profile and everything in your record.' : adminOnly() ? 'Downloads a copy of your own profile.' : 'Downloads a copy of your profile and everything for each student linked to you.'} It’s an Excel file, which Numbers and Google Sheets can open too.</p></div><button id="mine">Export my data</button></section>
   ${kids.length ? `<section id="kids"><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost and scholarship, for everyone linked. This cannot be undone.</p><ul class="wipes">${kids.map(x => { const no = whyNot(x); return `<li data-kid="${esc(x.id)}"><div>${esc(x.name)}${no ? `<p class="small muted">${esc(no)} To remove only yourself, use Family access on <a href="#student-${esc(x.id)}">${esc(first(x))}’s dashboard</a>.</p>` : ''}</div>${no ? '' : `<button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button>`}</li>`; }).join('')}</ul></section>` : ''}
-  <section class="zone"><div><h2>Delete my account</h2><p class="muted small">${isStudent() ? 'Removes your sign-in and everything in your record, for everyone linked.' : 'Removes your sign-in and your link to each student.'} This cannot be undone.</p></div><button class="danger" id="bye">Delete my account</button></section></div>`;
+  ${swap ? `<section class="zone"><div><h2>${swap === 'admin' ? 'Administrator only' : 'Also a parent?'}</h2><p class="muted small">${swap === 'admin' ? 'You have no students linked. If you only run BoundFor, switch to an account without the parent pages.' : 'Switch to an account with a dashboard for your own students. You stay an administrator.'}</p></div><button id="swap">${swap === 'admin' ? 'Switch to administrator only' : 'Add the parent pages'}</button></section>` : ''}
+  <section class="zone"><div><h2>Delete my account</h2><p class="muted small">${isStudent() ? 'Removes your sign-in and everything in your record, for everyone linked.' : adminOnly() ? 'Removes your sign-in, profile and administrator access.' : 'Removes your sign-in and your link to each student.'} This cannot be undone.</p></div><button class="danger" id="bye">Delete my account</button></section></div>`;
   if (s) wireFamily(s);
+  if (swap) $('#swap').onclick = async e => { e.target.disabled = true; try { const next = { ...me, role: swap }; await store.saveProfile(next); me = next; history.replaceState(null, '', '#dashboard'); await reload(swap === 'admin' ? 'Switched to administrator only' : ''); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
   $('#mine').onclick = exportMine; page.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => deleteForm(students.find(x => x.id === b.dataset.wipe)));
   $('#bye').onclick = () => accountForm().catch(x => toast(problem(x)));
   const f = $('#pf'); f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f), bad = [...f.elements].find(x => !x.checkValidity()); err.textContent = '';
     if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
-    const v = Object.fromEntries(new FormData(f)); try { me = { ...me, name: v.name.trim(), city: v.city.trim(), state: v.state }; await store.saveProfile(me); if (s) await store.updateStudent(s.id, { ...s, ...v }); await reload('Changes saved'); } catch (x) { err.textContent = problem(x); } };
+    const v = Object.fromEntries(new FormData(f)); try { me = { ...me, name: v.name.trim(), city: (v.city || '').trim(), state: v.state || '' }; await store.saveProfile(me); if (s) await store.updateStudent(s.id, { ...s, ...v }); await reload('Changes saved'); } catch (x) { err.textContent = problem(x); } };
 }
 
 // Everything saved for this person as an Excel file, one tab for each kind of record.
@@ -714,7 +732,7 @@ function profilePage() {
 function mySheets() {
   const stateName = k => STATES.find(([v]) => v === k)?.[1] || k, solo = isStudent(), who = s => solo ? '' : s.name, YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'], name = { t: 'Student' };
   const M = t => ({ t, k: 'money' }), D = t => ({ t, k: 'date' }), N = t => ({ t, k: 'num' }), T = (t, w) => ({ t, w }), P = t => ({ t, k: 'pct' }), each = fn => students.flatMap(s => s.colleges.flatMap(c => fn(s, c)));
-  const people = [...(solo ? [] : [[me.name, 'Parent', user.email, me.city, stateName(me.state)]]), ...students.map(s => [s.name, 'Student', s.email || (solo ? user.email : ''), s.city, stateName(s.state), s.gradYear, majorName(s.major) || 'Undecided', s.side === 'm' ? 'Men’s' : s.side === 'w' ? 'Women’s' : '', s.parentUids.map(u => s.parentNames?.[u] || 'Parent').join(', ')])];
+  const people = [...(solo ? [] : [[me.name, adminOnly() ? 'Administrator' : 'Parent', user.email, me.city, stateName(me.state)]]), ...students.map(s => [s.name, 'Student', s.email || (solo ? user.email : ''), s.city, stateName(s.state), s.gradYear, majorName(s.major) || 'Undecided', s.side === 'm' ? 'Men’s' : s.side === 'w' ? 'Women’s' : '', s.parentUids.map(u => s.parentNames?.[u] || 'Parent').join(', ')])];
   const team = p => [p.tier || (p.has ? 'Not ranked' : 'No team'), p.score, [p.has && p.status, p.has && p.detail].filter(Boolean).join('. ')];
   const colleges = students.flatMap(s => order(s.colleges, s).map(c => { const known = K.hasCosts(c), k = known ? c.costs : {}, b = known ? K.yearBreakdown(c, s.scholarships) : {}, f = known ? K.fourYears(c, s.scholarships, growth()).total : {}, m = c.measures || {}, sp = marksFor(s, c) || {};
     return [who(s), c.name, c.city, stateName(c.state), K.STATUS[c.status], c.dateApplied, c.dateOffered, { in: 'In-state', out: 'Out-of-state', same: 'Same for all states' }[K.tuitionRate(c, s.state)], k.tuition, known ? (+k.housing || 0) + (+k.dining || 0) : '', k.books, k.other, b.cost, b.merit, b.athletic, b.grants, b.external, b.left, b.loans, b.work, f.cost, f.awards, f.left, c.costSource,
@@ -741,6 +759,32 @@ async function accountForm() {
     <p>It cannot be undone.${store.demo ? '' : ' Google will ask you to sign in once more.'} You may want a copy first.</p><div><button type="button" id="copyfirst">Export my data</button></div><label>Type ${esc(me.name)} to confirm<input name="n" autocomplete="off"></label>`,
     ready: f => { $('#copyfirst', f).onclick = exportMine; f.n.focus(); },
     onSave: async v => { if (v.n.trim().toLowerCase() !== me.name.trim().toLowerCase()) throw new Error('The name does not match.'); await store.deleteAccount(K.planLeave); if (store.demo) { history.replaceState(null, '', '#dashboard'); toast('Your account was deleted'); } } });
+}
+
+/* ---------- records, for administrators ---------- */
+const NOTE_VISIT = s => s.visiting ? '<p class="note" style="margin-top:20px">You opened this record as an administrator. Anything you change here changes it for the family.</p>' : '';
+async function recordsPage() {
+  page.innerHTML = '<p class="loading">Loading records</p>';
+  const [{ people, students: kids }, admins] = await Promise.all([store.listRecords(), store.listAdmins()]); if (location.hash !== '#records' && !adminOnly()) return;
+  const az = (a, b) => (a.name || '').localeCompare(b.name || ''), linked = p => kids.filter(s => s.studentUid === p.id || (s.parentUids || []).includes(p.id)), boss = p => admins.includes((p.email || '').toLowerCase());
+  people.sort(az); kids.sort(az);
+  const who = s => { const l = [...s.parentUids.map(u => s.parentNames?.[u] || people.find(p => p.id === u)?.name || 'A parent'), ...(s.studentUid ? ['the student'] : [])]; return l.length ? 'Linked: ' + andList(l) : 'Nobody is linked'; };
+  const row = (attrs, find, name, lines, buttons) => `<li ${attrs} data-find="${esc(find.join(' ').toLowerCase())}"><div>${esc(name)}${lines.filter(Boolean).map(t => `<p class="small muted">${esc(t)}</p>`).join('')}</div><div class="actions">${buttons}</div></li>`;
+  page.innerHTML = `<div class="wrap"><section>${adminOnly() ? '' : '<a class="back" href="#admin">Back to Admin</a>'}<h1>Records</h1><p class="muted">${plural(kids.length, 'student')} and ${plural(people.length, 'account')}</p>
+    <label style="max-width:460px;margin-top:16px">Find a name or email<input type="search" id="find" autocomplete="off" placeholder="Name, email or city"></label></section>
+  <section><h2>Students</h2><ul class="wipes recs">${kids.map(s => row(`data-kid="${esc(s.id)}"`, [s.name, s.email, s.city, ...Object.values(s.parentNames || {}), ...people.filter(p => linked(p).includes(s)).map(p => p.email)], s.name, [[place(s), s.gradYear && 'class of ' + s.gradYear, s.email].filter(Boolean).join(', '), who(s)], `<a class="btn" href="#student-${esc(s.id)}" aria-label="Open ${esc(s.name)}">Open</a><button class="danger" data-delkid="${esc(s.id)}" aria-label="Delete ${esc(s.name)}">Delete</button>`)).join('')}</ul><p class="muted none" hidden>No students match.</p></section>
+  <section><h2>Accounts</h2><p class="small muted" style="margin:4px 0 10px">Everyone who has signed up.</p><ul class="wipes recs">${people.map(p => { const l = linked(p), mine = p.id === user.uid; return row('', [p.name, p.email, p.city, ...l.map(s => s.name)], p.name || 'No name', [[{ parent: 'Parent', student: 'Student', admin: 'Administrator only' }[p.role], boss(p) && p.role !== 'admin' && 'administrator', p.email, place(p)].filter(Boolean).join(', '), p.role === 'admin' ? '' : l.length ? 'Linked to ' + andList(l.map(s => s.name)) : 'No students linked'], mine ? '<span class="muted small">You</span>' : `<button data-editp="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button><button class="danger" data-delp="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">Delete</button>`); }).join('')}</ul><p class="muted none" hidden>No accounts match.</p></section></div>`;
+  $('#find').oninput = e => { const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); page.querySelectorAll('.recs').forEach(ul => { let n = 0; for (const li of ul.children) { li.hidden = !words.every(w => li.dataset.find.includes(w)); if (!li.hidden) n++; } ul.nextElementSibling.hidden = n > 0; }); };
+  const on = (key, fn) => page.querySelectorAll(`[data-${key}]`).forEach(b => b.onclick = () => fn(b.dataset[key]));
+  on('delkid', async id => { try { const s = await store.getStudent(id); s ? deleteForm(s) : await recordsPage(); } catch (x) { toast(problem(x)); } });
+  on('editp', id => { const p = people.find(p => p.id === id); form({ title: `Edit ${p.name}`, save: 'Save changes', body: `<div class="fields">${p.role === 'admin' ? `<label>Name<input name="name" required maxlength="80" value="${esc(p.name)}"></label>` : personFields(p)}</div><p class="small muted">Their email comes from Google and cannot be changed here.${p.role === 'student' ? ' Open the student to change colleges, major or graduation year.' : ''}</p>`,
+    onSave: async v => { if (!v.name.trim()) throw new Error('Enter a name.'); await store.savePerson(id, { name: v.name.trim(), city: (v.city || '').trim(), state: v.state || '' }); await recordsPage(); toast('Changes saved'); } }); });
+  on('delp', id => { const p = people.find(p => p.id === id);
+    if (boss(p)) return ask('Remove their administrator access first', `${esc(p.name)} is an administrator. Remove them under Administrators on the Admin page, then delete the account here.`, 'Go to Admin', async () => go('admin'));
+    const plan = K.planLeave(linked(p), id), out = plan.filter(x => x.action === 'delete').map(x => x.student.name), stay = plan.filter(x => x.action === 'leave').map(x => x.student.name);
+    form({ title: `Delete ${p.name}’s account?`, save: 'Delete account', body: `<p>This deletes their profile${out.length ? ` and every record for <b>${esc(andList(out))}</b>` : ''}.${stay.length ? ` <b>${esc(andList(stay))}</b> will stay for the others who are linked.` : ''} It cannot be undone.</p><label>Type ${esc(p.name)} to confirm<input name="n" autocomplete="off"></label>`,
+      onSave: async v => { if (v.n.trim().toLowerCase() !== (p.name || '').trim().toLowerCase()) throw new Error('The name does not match.'); await store.deletePerson(K.planLeave, id, linked(p)); await recordsPage();
+        const d = form({ title: 'Records deleted', save: '', body: `<p>One step is left. Their Google sign-in, which is only an email address, can be removed only in Firebase.</p><p>Open the list of sign-ins, search for <b>${esc(p.email)}</b>, and delete it from the menu at the end of the row.</p><p><a class="btn" href="${esc(store.signInsPage)}" target="_blank" rel="noopener">Open Firebase sign-ins</a></p><p class="small muted">If they asked for everything to be removed, delete old backup files too.</p>` }); $('.cancel', d).textContent = 'Done'; } }); });
 }
 
 /* ---------- admin ---------- */
@@ -782,6 +826,7 @@ async function adminPage() {
   page.innerHTML = `<div class="wrap"><section><h1>Admin</h1>${backupNote()}</section>
   <section class="cols"><div><h2>Settings</h2><form id="set" class="fields" style="margin-top:16px" novalidate><label class="wide">College Scorecard key <small>Free from <a href="https://api.data.gov/signup/" target="_blank" rel="noopener">api.data.gov</a>. Without one, a shared key allows only a few lookups an hour.</small><input name="scorecardKey" autocomplete="off" value="${esc(settings.scorecardKey)}"></label><label>Yearly cost increase, %<input name="growth" type="number" min="0" max="15" step="0.1" value="${growth()}"></label><p class="err wide"></p><div class="actions wide"><button class="go">Save settings</button></div></form></div>
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
+  <section><div class="head"><div><h2>Families’ records</h2><p class="small muted">Find, open, change or delete anyone’s record.</p></div><a class="btn" href="#records">Open records</a></div></section>
   <section><div class="head"><div><h2>Invitations</h2><p class="small muted">A new family needs one to sign up. After that, they add family members with the student code.</p></div><button id="ask">Create an invitation</button></div>${invites.length ? `<ul class="wipes">${invites.map(i => { const gone = i.expires < new Date().toISOString(); return `<li><div><b>${K.showCode(i.id)}</b>${i.note ? ` for ${esc(i.note.replace(/^for /i, ''))}` : ''}<p class="small muted">${i.left < 1 ? 'Used' : gone ? 'Expired ' + day(i.expires.slice(0, 10)) : `${i.places > 1 ? `${i.left} of ${i.places} places left` : 'Not used yet'}. Expires ${day(i.expires.slice(0, 10))}`}</p></div><div class="actions" style="flex-wrap:nowrap">${i.left > 0 && !gone ? `<button data-copy="${esc(i.id)}">Copy link</button>` : ''}<button class="text" data-uninvite="${esc(i.id)}">${i.left > 0 && !gone ? 'Cancel' : 'Remove'}</button></div></li>`; }).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
   <section><h2>College data</h2><p style="margin:8px 0 14px">Looks up every college again for all families: location, published costs, typical prices, academic measures, majors and U.S. News rank. ${settings.refreshed ? `Last refreshed ${day(settings.refreshed)}.` : ''}</p><div class="actions"><button id="rf">Refresh all colleges</button></div></section>
   <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. U.S. News 2027 ranks by major cover business, computer science, economics, engineering, nursing and psychology, and only some schools. The file also has columns for each school’s top sprint times. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
@@ -793,7 +838,7 @@ async function adminPage() {
     onSave: async v => { const code = await store.createInvite({ note: v.note.trim(), places: Number(v.places), days: Number(v.days) }); await adminPage(); toast(`Invitation ${K.showCode(code)} created`); } });
   page.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyLink(b.dataset.copy));
   page.querySelectorAll('[data-uninvite]').forEach(b => b.onclick = async () => { b.disabled = true; try { await store.deleteInvite(b.dataset.uninvite); await adminPage(); toast('Invitation removed'); } catch (x) { toast(problem(x)); b.disabled = false; } });
-  $('#addad').onclick = () => form({ title: 'Add an administrator', save: 'Add administrator', body: '<label>Google account email<input name="e" type="email" required></label>', onSave: async v => { await store.addAdmin(v.e); await adminPage(); toast('Administrator added'); } });
+  $('#addad').onclick = () => form({ title: 'Add an administrator', save: 'Add administrator', body: '<label>Google account email<input name="e" type="email" required></label><p class="small muted">They will be able to see, change and delete every record. When they first sign in, they can choose “Administrator only” if they aren’t a parent or student.</p>', onSave: async v => { await store.addAdmin(v.e); await adminPage(); toast('Administrator added'); } });
   page.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => ask('Remove this administrator?', esc(b.dataset.ad), 'Remove', async () => { await store.removeAdmin(b.dataset.ad); await adminPage(); toast('Administrator removed'); }));
   const act = (id, fn) => $(id).onclick = async e => { e.target.disabled = true; try { await fn(); } catch (x) { console.error(x); toast(problem(x)); } e.target.disabled = false; };
   act('#rx', async () => download('boundfor-rankings.csv', L.ranksCSV(), 'text/csv'));
@@ -829,7 +874,7 @@ async function refreshAll() {
       }
       state = 'done'; const whole = i === n && !halted && !stop;
       if (whole && !store.demo) { await store.saveSettings({ refreshed: today() }); settings.refreshed = today(); }
-      if (changed) students = await store.listStudents();
+      if (changed) students = await loadStudents();
       if (!d.isConnected) { toast(`Refresh stopped after ${i} of ${n} colleges`); return true; }
       say.innerHTML = store.demo ? `<p><b>Preview only.</b> The live app would have looked up ${plural(n, 'college')} here. Nothing was changed.</p>`
         : `<p><b>${whole ? 'Refresh finished.' : `Stopped after ${i} of ${n}.`}</b> ${plural(changed, 'saved college')} updated, ${same} already up to date.</p>${halted ? `<p class="note" style="margin-top:12px">${esc(halted)} Colleges already looked up were saved. Run it again later for the rest.</p>` : ''}${missed.length ? `<p style="margin-top:10px">Not found in College Scorecard: ${esc(missed.join(', '))}.</p>` : ''}`;
