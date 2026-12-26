@@ -128,17 +128,49 @@ const iso = (md, year) => { const [m, d] = md.split('/').map(Number); return `${
 //   own  [{ id, name, date, done }] dates the family added
 export function deadlines(student, college, school, today) {
   if (['denied', 'declined'].includes(college.status)) return [];
-  const { set = {}, done = {}, own = [] } = college.dates || {}, year = entryYear(student, today), out = [];
+  const { set = {}, done = {}, own = [] } = college.dates || {}, year = entryYear(student, today), out = [], current = year === DATES_FOR;
   const add = (key, name, date, isDone, source) => { const d = key in set ? set[key] : date; if (d) out.push({ key, name, date: d, done: !!isDone, source: key in set ? 'family' : source, college }); };
   let apply = PLANS.map(([key, name], i) => ({ key, name, date: key in set ? set[key] : year === DATES_FOR && school?.dl?.[i] ? iso(school.dl[i], year) : '' })).filter(p => p.date).sort((a, b) => a.date.localeCompare(b.date));
   const sent = college.status !== 'planning';
   // Once the application is in, keep only the round it was sent for: the first deadline on or after that day.
   if (sent && college.dateApplied && apply.length) apply = [apply.find(p => p.date >= college.dateApplied) || apply.at(-1)];
+  // Aid forms follow the round the student is in. A plan with no round of its own uses the regular date.
+  const round = (sent ? apply[0] : apply.find(p => p.date >= today) || apply.at(-1))?.key;
   for (const p of apply) add(p.key, p.name, p.date, sent || done[p.key], 'published');
   const taken = student.colleges?.some(c => c.status === 'accepted' && c.id !== college.id);
+  if (!taken && !hasOwnAid(college)) for (const [i, [forms, dates]] of (school?.ad || [['F', {}]]).entries()) {
+    const key = 'aid' + (i || ''), md = dates[round] || dates.RD; add(key, FORMS[forms], current && md ? iso(md, year) : '', done[key], 'aid'); }
   if (isOpenOffer(college) && !taken) add('reply', 'Reply to offer', `${year}-05-01`, college.status === 'accepted' || done.reply, 'usual');
   for (const o of own) if (o.date) out.push({ key: o.id, name: o.name, date: o.date, done: !!o.done, source: 'family', college });
   return out;
+}
+export const FORMS = { F: 'FAFSA', C: 'CSS Profile', FC: 'FAFSA and CSS Profile', O: 'Financial aid forms' };
+const hasOwnAid = c => (c.dates?.own || []).some(o => o.date && /financial aid|fafsa|css profile/i.test(o.name));
+export const usesCSS = school => !!school && (!!school.css || (school.ad || []).some(([f]) => f.includes('C')));
+// State grants: the 2027-28 FAFSA date for each state that publishes a firm one. p marks a priority date.
+const STATE_AID = { AR: '3/1', AZ: '4/1p', CA: '3/2', CT: '2/15p', DE: '5/15', FL: '5/15', ID: '3/1', IN: '4/15', IA: '7/1', KS: '4/1p', LA: '2/1p', ME: '5/1', MD: '3/1', MA: '5/1p', MI: '7/1p', MS: '4/30', MO: '2/1p', NC: '6/1p', OR: '3/1', PA: '5/1', TX: '1/15p', WV: '3/1' };
+// Shown once per student, when a college in their own state is still in play.
+export function stateAid(student, today, stateName) {
+  const md = STATE_AID[student.state], year = entryYear(student, today);
+  if (!md || year !== DATES_FOR || !student.colleges.some(c => c.state === student.state && !['denied', 'declined'].includes(c.status))) return [];
+  const [m, d] = md.replace('p', '').split('/');   // some of these fall in summer, so the year is always the entry year
+  return [{ key: 'state', name: `FAFSA for ${stateName} state aid`, date: `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, done: !!student.aidDone, source: 'state', college: { id: '', name: '' } }];
+}
+
+/* ---------- calendar file ---------- */
+const icsText = s => String(s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+// Lines may hold 75 bytes. Longer ones continue on the next line after a space.
+const fold = line => { const out = []; let cur = '', size = 0; for (const ch of line) { const n = new TextEncoder().encode(ch).length; if (size + n > 74) { out.push(cur); cur = ' '; size = 1; } cur += ch; size += n; } return [...out, cur].join('\r\n'); };
+// events [{ id, title, date, note }]. remind is days before, each at 9 in the morning.
+export function calendarFile(events, remind = [7, 1], now = new Date()) {
+  const plain = d => d.replaceAll('-', ''), next = d => new Date(Date.parse(d + 'T12:00Z') + 864e5).toISOString().slice(0, 10), stamp = now.toISOString().replace(/[-:]|\.\d+/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BoundFor//Deadlines//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:BoundFor deadlines'];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:${e.id}@boundfor`, `DTSTAMP:${stamp}`, `SEQUENCE:${Math.floor((now - Date.UTC(2026, 0, 1)) / 6e4)}`, `DTSTART;VALUE=DATE:${plain(e.date)}`, `DTEND;VALUE=DATE:${plain(next(e.date))}`, `SUMMARY:${icsText(e.title)}`, `DESCRIPTION:${icsText(e.note)}`, 'TRANSP:TRANSPARENT');
+    for (const n of remind) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.title)}`, `TRIGGER:-P${n > 1 ? n - 1 + 'D' : ''}T15H`, 'END:VALARM');
+    lines.push('END:VEVENT');
+  }
+  return [...lines, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }
 export const byDate = list => { const m = new Map(); [...list].sort((a, b) => a.date.localeCompare(b.date) || a.college.name.localeCompare(b.college.name)).forEach(x => m.set(x.date, [...(m.get(x.date) || []), x])); return [...m]; };
 export const nextUp = (list, today) => list.filter(x => !x.done && x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || null;

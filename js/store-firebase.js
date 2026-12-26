@@ -60,6 +60,7 @@ export async function createStudent(s, asStudent) {
   b.set(doc(db, 'codes', code), { studentId: ref.id });
   await b.commit(); return ref.id;
 }
+export const saveStateAid = (id, done) => updateDoc(doc(db, 'students', id), { aidDone: done });
 export const updateStudent = (id, s) => updateDoc(doc(db, 'students', id), info(s));
 
 async function studentIdFor(raw) {
