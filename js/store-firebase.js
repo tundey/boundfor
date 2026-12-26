@@ -56,7 +56,7 @@ export async function listStudents() {
 const info = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, major: s.major || '', gradYear: s.gradYear || '' });
 export async function createStudent(s, asStudent) {
   const ref = doc(collection(db, 'students')), code = makeCode(), b = writeBatch(db);
-  b.set(ref, { ...info(s), code, parentUids: asStudent ? [] : [me().uid], parentNames: asStudent ? {} : { [me().uid]: s.by }, studentUid: asStudent ? me().uid : null, created: serverTimestamp() });
+  b.set(ref, { ...info(s), code, parentUids: asStudent ? [] : [me().uid], parentNames: asStudent ? {} : { [me().uid]: s.by }, studentUid: asStudent ? me().uid : null, createdBy: me().uid, created: serverTimestamp() });
   b.set(doc(db, 'codes', code), { studentId: ref.id });
   await b.commit(); return ref.id;
 }

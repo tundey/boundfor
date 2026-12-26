@@ -3,6 +3,8 @@ import * as K from './calc.js';
 import * as L from './lookup.js';
 import { COMMON, OTHER, majorName, hasMajor } from './majors.js';
 import * as I from './install.js';
+const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
+document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a>`;
 // The .web.app address moves to .firebaseapp.com, where Google sign-in also works inside an installed app.
 if (firebaseConfig && location.host === firebaseConfig.projectId + '.web.app' && firebaseConfig.authDomain === firebaseConfig.projectId + '.firebaseapp.com') {
   location.replace('https://' + firebaseConfig.authDomain + location.pathname + location.hash); await new Promise(() => {});
@@ -171,22 +173,22 @@ function headline(s) {
   if (yes) return `${first(s)} is bound for ${yes.name}`;
   if (offers > 1) return `${first(s)} has ${offers} offers to choose from`;
   if (offers === 1) return `${first(s)} has an offer`;
-  return s.colleges.length ? `${first(s)} is waiting to hear back` : `Where is ${first(s)} bound?`;
+  return s.colleges.some(c => ['applied', 'waitlisted'].includes(c.status)) ? `${first(s)} is waiting to hear back` : s.colleges.length ? `${first(s)} is getting ready to apply` : `Where is ${first(s)} bound?`;
 }
 const factsOf = s => { const o = s.colleges.filter(K.hasOffer).length, a = s.scholarships.reduce((t, x) => t + K.awardTotal(x), 0);
-  return `<ul class="facts"><li><b>${s.colleges.length}</b> applied</li><li><b>${o}</b> offered</li><li><b>${money(a)}</b> in scholarships</li></ul>`; };
+  return `<ul class="facts"><li><b>${s.colleges.filter(c => c.status !== 'planning').length}</b> applied</li><li><b>${o}</b> offered</li><li><b>${money(a)}</b> in scholarships</li></ul>`; };
 
 function parentPage() {
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt(students.flatMap(s => s.colleges))}<h1>${students.length ? 'Your students' : 'Add your first student'}</h1>
-  <p>${students.length ? `${plural(students.length, 'student')}, ${plural(students.reduce((t, s) => t + s.colleges.length, 0), 'application')} and ${plural(students.reduce((t, s) => t + s.colleges.filter(K.hasOffer).length, 0), 'offer')} so far.` : 'Create an account for your student, or link to one that already exists.'}</p>
+  <p>${students.length ? `${plural(students.length, 'student')}, ${plural(students.reduce((t, s) => t + s.colleges.filter(c => c.status !== 'planning').length, 0), 'application')} and ${plural(students.reduce((t, s) => t + s.colleges.filter(K.hasOffer).length, 0), 'offer')} so far.` : 'Create an account for your student, or link to one that already exists.'}</p>
   <div class="actions"><button class="go" id="new">Create a student</button><button id="link">Link with a code</button></div></div></div>
   <div class="wrap">${students.map(s => { const list = order(s.colleges.filter(K.isOpenOffer), s);
     return `<section><div class="head"><div><h2>${esc(headline(s))}</h2><p class="muted">${esc(s.name)}, ${esc(place(s))}${s.gradYear ? ', class of ' + esc(s.gradYear) : ''}${majorText(s) ? ', ' + esc(majorText(s)) : ''}</p></div><a class="btn" href="#student-${esc(s.id)}">Open ${esc(first(s))}’s dashboard</a></div>
-    ${factsOf(s)}<div style="height:16px"></div>${list.length ? `<ul class="rows">${list.map(c => collegeRow(s, c)).join('')}</ul>` : `<p class="muted">No offers yet. Offers show here with what is left to pay.</p>`}
+    ${factsOf(s)}${nextLine(s)}<div style="height:16px"></div>${list.length ? `<ul class="rows">${list.map(c => collegeRow(s, c)).join('')}</ul>` : `<p class="muted">No offers yet. Offers show here with what is left to pay.</p>`}
     <p class="small muted" style="margin-top:12px">Student code <b>${K.showCode(s.code)}</b>. Another parent can use it to link to ${esc(first(s))}.</p></section>`; }).join('')}${students.some(s => s.colleges.length) ? `<section>${KEY}</section>` : ''}</div>`;
   $('#new').onclick = () => studentForm(); $('#link').onclick = linkForm;
 }
-const order = (list, s) => { const rank = { accepted: 0, offered: 1, waitlisted: 2, applied: 3, declined: 4, denied: 5 };
+const order = (list, s) => { const rank = { accepted: 0, offered: 1, waitlisted: 2, applied: 3, planning: 4, declined: 5, denied: 6 };
   return [...list].sort((a, b) => rank[a.status] - rank[b.status] || K.yearBreakdown(a, s.scholarships).left - K.yearBreakdown(b, s.scholarships).left || a.name.localeCompare(b.name)); };
 function collegeRow(s, c) {
   const b = K.yearBreakdown(c, s.scholarships), known = K.hasCosts(c);
@@ -200,27 +202,31 @@ function studentPage(s) {
   const ext = s.scholarships.filter(x => x.source === 'external');
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${factsOf(s)}
   <div class="actions"><button class="go" id="add">Add a college</button><button id="award">Add a scholarship</button></div></div></div>
-  <div class="wrap"><section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
+  <div class="wrap">${s.colleges.length ? timeline(s, s.colleges) : ''}<section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
   ${s.colleges.length ? `<ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>
   <section><div class="cols"><div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>
   <div><h2 style="margin-bottom:14px">Family access</h2><p class="muted small">Student code</p><p class="code">${K.showCode(s.code)}</p><p class="small muted" style="margin:10px 0">A parent signs in, picks “Link with a code” and enters this. Share it only with family.</p>
   <div class="actions"><button id="copy">Copy code</button><button id="fresh" class="text">Replace code</button></div>
-  <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span><button class="text" data-drop="${esc(u)}">Remove</button></li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
-  ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div></div></section></div>`;
+  <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span>${u === user.uid || K.canManage(s, user.uid) ? `<button class="text" data-drop="${esc(u)}">Remove</button>` : ''}</li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
+  ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div></div></section>
+  ${K.canManage(s, user.uid) ? `<section class="zone"><div><h2>Delete ${isStudent() ? 'my' : esc(first(s)) + '’s'} records</h2><p class="muted small">Removes every college, cost and scholarship for ${esc(s.name)}, for everyone linked. This cannot be undone.</p></div><button class="danger" id="wipe">Delete student</button></section>` : ''}</div>`;
+  showToday(); if ($('#wipe')) $('#wipe').onclick = () => deleteForm(s);
   $('#major').onclick = () => form({ title: 'Intended major', body: majorField(s.major) + '<p class="small muted">College pages and Compare show what is published for this major.</p>', onSave: async v => { await store.updateStudent(s.id, { ...s, major: v.major }); await reload('Major saved'); } });
   $('#add').onclick = () => collegeForm(s); $('#award').onclick = () => awardForm(s); wireAwards(s);
   if ($('#edit')) $('#edit').onclick = () => studentForm(s);
   $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(K.showCode(s.code)); toast('Code copied'); } catch { toast('Your code is ' + K.showCode(s.code)); } };
   $('#fresh').onclick = () => ask('Replace this code?', 'The old code stops working right away. Parents already linked keep their access.', 'Replace code', async () => { await store.newCode(s); await reload('Code replaced'); });
-  page.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { const u = b.dataset.drop, self = u === user.uid; ask(self ? 'Remove yourself?' : 'Remove this parent?', self ? `You will no longer see ${esc(s.name)}. You can link again with the student code.` : `${esc(s.parentNames?.[u] || 'This parent')} will no longer see ${esc(s.name)}. Replace the student code too if they should not link again.`, 'Remove', async () => { await store.unlinkParent(s.id, u); if (self) go('dashboard'); await reload('Parent removed'); }); });
+  page.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { const u = b.dataset.drop, self = u === user.uid; ask(self ? 'Remove yourself?' : 'Remove this parent?', self ? `You will no longer see ${esc(s.name)}. You can link again with the student code.${s.createdBy === u ? ' You created this record, so while you are not linked only the student can delete it.' : ''}` : `${esc(s.parentNames?.[u] || 'This parent')} will no longer see ${esc(s.name)}. Replace the student code too if they should not link again.`, 'Remove', async () => { await store.unlinkParent(s.id, u); if (self) go('dashboard'); await reload('Parent removed'); }); });
 }
 
 function studentForm(s) {
   form({ title: s ? `Edit ${s.name}` : 'Create a student', save: s ? 'Save changes' : 'Create student',
     body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
-    onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); },
-    danger: s && 'Delete student', onDanger: () => { form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
-      onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); go('dashboard'); await reload('Student deleted'); } }); } });
+    onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); } });
+}
+function deleteForm(s) {
+  form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
+      onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); go('dashboard'); await reload('Student deleted'); } });
 }
 function linkForm() {
   form({ title: 'Link to a student', save: 'Link student', body: '<label>Student code <small>Eight letters and numbers from the student’s dashboard</small><input name="code" required autocomplete="off" placeholder="ABCD-2345"></label>',
@@ -295,6 +301,39 @@ function majorBlock(s, c) {
   if (!m) return `<div class="rate"><h3>Major</h3><p class="small muted">${s.major === 'undecided' ? `${esc(first(s))} is undecided. Choose a major on the dashboard to see rankings and graduate pay for it here.` : 'Choose a major on the dashboard to see rankings and graduate pay for it here.'}</p></div>`;
   return `<div class="rate"><div class="top"><h3>${esc(majorName(s.major))}</h3><span class="val">${majorWord(m)}</span></div><p class="small muted">${majorLines(m)}</p>${!m.looked && c.schoolId ? '<div><button id="progs">Look up this major</button></div>' : !m.looked ? '<p class="small muted">Major data needs a college picked from search, not entered by hand.</p>' : ''}</div>`;
 }
+// Deadlines on one line: past on the left, today in the middle, still to come on the right.
+const dueOf = (s, list) => list.flatMap(c => K.deadlines(s, c, c.schoolId && L.school(c.schoolId), today()));
+function nextLine(s) {
+  const n = K.nextUp(dueOf(s, s.colleges), today()); if (!n) return '';
+  return `<p style="margin-top:12px"><b>Next deadline:</b> ${esc(n.name)}, <a href="#college-${esc(n.college.id)}">${esc(n.college.name)}</a>, ${day(n.date)} (${K.awayText(K.dayGap(today(), n.date))})</p>`;
+}
+function timeline(s, colleges, single) {
+  const now = today(), all = dueOf(s, colleges), groups = K.byDate(all), next = K.nextUp(all, now);
+  const known = colleges.some(c => c.schoolId && L.school(c.schoolId)?.dl), year = K.entryYear(s, now);
+  const stop = ([d, items]) => { const gap = K.dayGap(now, d), open = items.some(x => !x.done);
+    return `<li class="${gap < 0 ? 'past' : 'ahead'}${gap >= 0 && open && gap <= 14 ? ' soon' : ''}${open ? '' : ' alldone'}"><time datetime="${esc(d)}">${day(d)}</time><i></i><span class="gap">${K.awayText(gap)}</span>${items.map(x => `<p class="${x.done ? 'fin' : ''}">${x.done ? '<span class="tick" aria-hidden="true">✓</span><span class="sr">Done: </span>' : ''}${esc(x.name)}${single ? '' : `<a href="#college-${esc(x.college.id)}">${esc(x.college.name)}</a>`}</p>`).join('')}</li>`; };
+  const here = `<li class="now" aria-current="date"><time datetime="${now}">Today</time><i></i><strong>${day(now)}</strong>${next ? '' : '<span class="gap">Nothing due ahead</span>'}</li>`;
+  const note = !all.length ? (year !== K.DATES_FOR ? `Published dates for the class of ${year} are not out yet. Add dates from the college website.` : single ? 'No published dates for this college. Add them from its website.' : 'Dates show here as you add colleges.')
+    : `${known && year === K.DATES_FOR ? 'Application dates are from Common App’s 2026–27 list. ' : ''}${all.some(x => x.key === 'reply') ? 'May 1 is the usual reply date. Your offer letter has the exact one. ' : ''}Check dates with the college.`;
+  return `<section class="due"><div class="head"><div><h2>Deadlines</h2>${next ? `<p>Next: ${esc(next.name)}${single ? '' : ' at ' + esc(next.college.name)}, <b>${K.awayText(K.dayGap(now, next.date))}</b></p>` : ''}</div>${single ? '<button id="dates">Edit deadlines</button>' : ''}</div>
+  <div class="track" tabindex="0" role="region" aria-label="Deadlines, oldest to newest"><ol>${groups.filter(([d]) => d < now).map(stop).join('')}${here}${groups.filter(([d]) => d >= now).map(stop).join('')}</ol></div><p class="small muted">${note}</p></section>`;
+}
+// Puts today in the middle of the line when the line is wider than the screen.
+function showToday() { const t = $('.track'), n = $('.now', t || document); if (t && n) t.scrollLeft = n.offsetLeft - (t.clientWidth - n.offsetWidth) / 2; }
+addEventListener('resize', showToday);
+function datesForm(s, c) {
+  const list = K.deadlines(s, c, c.schoolId && L.school(c.schoolId), today()), made = c.dates?.own || [];
+  const line = x => `<div class="drow" data-k="${esc(x.key)}" data-own="${x.own ? 1 : ''}">${x.own ? `<label>Deadline<input name="n" list="kinds" maxlength="60" value="${esc(x.name)}"></label>` : `<div class="lab">${esc(x.name)}<small>${x.source === 'usual' ? 'Usual date' : x.source === 'published' ? 'Common App' : 'Changed by your family'}</small></div>`}<label>Date<input type="date" name="d" value="${esc(x.date)}"></label><label class="check"><input type="checkbox" name="f"${x.done ? ' checked' : ''}${x.auto ? ' disabled' : ''}>Done</label></div>`;
+  const auto = x => c.status !== 'planning' && x.key !== 'reply' || x.key === 'reply' && c.status === 'accepted';
+  form({ title: `Deadlines at ${c.name}`, body: `<p class="small muted">Clear a date to remove it from the line.</p><div class="dlist">${list.filter(x => !made.some(o => o.id === x.key)).map(x => line({ ...x, auto: auto(x) })).join('')}${made.map(o => line({ key: o.id, name: o.name, date: o.date, done: o.done, own: 1 })).join('')}</div><datalist id="kinds">${['Financial aid priority date', 'Scholarship application', 'Honors college application', 'Housing application', 'Enrollment deposit', 'Accept scholarship', 'Orientation sign-up', 'Final transcript'].map(k => `<option value="${k}">`).join('')}</datalist><div><button type="button" id="more">Add a deadline</button></div>`,
+    ready: f => { const more = () => { $('.dlist', f).insertAdjacentHTML('beforeend', line({ key: 'x' + Math.random().toString(36).slice(2, 9), name: '', date: '', own: 1 })); }; $('#more', f).onclick = () => { more(); $('.drow:last-child input', f).focus(); }; if (!list.length) more(); },
+    onSave: async (v, f) => { const dates = { set: { ...c.dates?.set }, done: { ...c.dates?.done }, own: [] };
+      for (const r of f.querySelectorAll('.drow')) { const k = r.dataset.k, d = $('[name=d]', r).value, fin = $('[name=f]', r).checked;
+        if (r.dataset.own) { const n = $('[name=n]', r).value.trim(); if (!n && !d) continue; if (!n) throw new Error('Name each deadline you add.'); if (d) dates.own.push({ id: k, name: n, date: d, done: fin }); continue; }
+        if (d !== list.find(x => x.key === k).date) dates.set[k] = d; if (!$('[name=f]', r).disabled) dates.done[k] = fin; }
+      await store.saveColleges(s.id, [{ ...c, dates }]); await reload('Deadlines saved'); } });
+}
+
 // Top sprint times show for every track team, ranked or not.
 const marksFor = (s, c) => !s.side ? null : K.sprintMarks(c, c.schoolId && L.school(c.schoolId), s.side);
 const TFRRS = { 'NCAA Division I': 'https://www.tfrrs.org/leagues/49.html', 'NCAA Division II': 'https://www.tfrrs.org/leagues/50.html' };
@@ -320,15 +359,18 @@ function collegePage(s, c) {
   const sport = p => [p.status, p.score != null && `${p.score} out of 100`, p.detail].filter(Boolean).map(esc).join('. ') + '.';
   const m = c.measures || {}, pct = v => Math.round(v * 100) + '%';
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt([c])}<a class="back" href="#${isStudent() ? 'dashboard' : 'student-' + esc(s.id)}">${esc(first(s))}’s colleges</a><h1>${esc(c.name)}</h1><p>${esc(place(c))}</p><div class="actions">${chip(c)}${c.dateOffered && K.hasOffer(c) ? `<span>Offered ${day(c.dateOffered)}</span>` : c.dateApplied ? `<span>Applied ${day(c.dateApplied)}</span>` : ''}</div>
-  <div class="actions">${c.status === 'offered' ? `<button class="go" data-to="accepted">Accept this offer</button><button data-to="declined">Turn it down</button>` : ['applied', 'waitlisted'].includes(c.status) ? '<button class="go" id="offer">Record an offer</button>' : c.status === 'accepted' ? '<button data-to="offered">Undo acceptance</button>' : ''}<button id="edit">Edit college</button></div></div></div>
+  <div class="actions">${c.status === 'offered' ? `<button class="go" data-to="accepted">Accept this offer</button><button data-to="declined">Turn it down</button>` : c.status === 'planning' ? '<button class="go" id="sent">Mark as applied</button>' : ['applied', 'waitlisted'].includes(c.status) ? '<button class="go" id="offer">Record an offer</button>' : c.status === 'accepted' ? '<button data-to="offered">Undo acceptance</button>' : ''}<button id="edit">Edit college</button></div></div></div>
   <div class="wrap"><section><div class="cols"><div><div class="head"><h2>Freshman year</h2>${known ? KEY : ''}</div>${known ? `${bar(b)}<table style="margin-top:14px"><tbody>${line(`Tuition and fees<br><span class="small muted">${K.RATES[K.tuitionRate(c, s.state)] || 'In-state or out-of-state not set'}</span>`, k.tuition)}${line(c.combined === false ? 'Housing' : 'Housing and dining', k.housing)}${line('Dining', k.dining)}${line('Books and supplies', k.books)}${line('Travel and personal', k.other)}
   <tr class="sum"><td>Total cost of attendance</td><td>${money(b.cost)}</td></tr>${off('merit', 'Merit scholarships from the school', b.merit)}${off('athletic', 'Athletic scholarships from the school', b.athletic)}${off('external', 'External scholarships', b.external)}
   <tr class="sum"><td>Left to pay</td><td class="big">${money(b.left)}</td></tr></tbody></table>${b.extra ? `<p class="note" style="margin-top:12px">Scholarships are ${money(b.extra)} more than the cost. Ask the school how it handles the difference.</p>` : ''}<p class="small muted" style="margin-top:10px">${c.costSource ? `Published costs from ${esc(c.costSource)}. The award letter will have exact figures.` : 'Costs entered by your family.'}</p>` : '<div class="empty"><h3>No costs yet</h3><p>Add tuition, housing and dining to see what is left to pay.</p><button class="go" id="addcost">Add costs</button></div>'}</div>
   <div><h2 style="margin-bottom:18px">School ratings</h2>${rating('Academics', 'Not rated', K.academicTier(c.academicScore), c.academicScore, [c.academicScore != null && `${c.academicScore} out of 100`, rankText(c), m.grad != null && `${pct(m.grad)} graduate`, m.admit != null && `${pct(m.admit)} admitted`].filter(Boolean).join('. ') || 'Add a rating with Edit college')}${majorBlock(s, c)}
   ${rating(`${who} soccer`, soc.has ? 'Not ranked' : 'None', soc.tier, soc.score, sport(soc))}${rating(`${who} track and field`, tr.has ? 'Not ranked' : 'None', tr.tier, tr.score, sport(tr))}${marksBlock(s, c, tr)}</div></div></section>
+  ${timeline(s, [c], true)}
   <section><div class="head"><h2>Scholarships at ${esc(c.name)}</h2><div class="actions"><button id="award">Add a scholarship</button></div></div>${a.school.length ? awardTable(a.school) : '<p class="muted">None from this school yet.</p>'}
   <h3 style="margin:26px 0 6px">External scholarships</h3>${ext.length ? `<p class="small muted">${open ? 'Included in what is left to pay here.' : 'These will count here once this college makes an offer.'}</p>${awardTable(ext)}` : '<p class="muted">None yet.</p>'}</section>
   ${known ? `<section><h2>All four years</h2><p class="muted small" style="margin:6px 0 12px">Assumes costs rise ${growth()}% a year and every award is renewed as entered.</p><div class="scroll"><table class="years"><thead><tr><th>Year</th><th>Cost</th><th>Scholarships</th><th>Left to pay</th></tr></thead><tbody>${four.years.map((y, i) => `<tr><td>${['Freshman', 'Sophomore', 'Junior', 'Senior'][i]}</td><td>${money(y.cost)}</td><td class="minus">${money(y.awards)}</td><td>${money(y.left)}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td>${money(four.total.cost)}</td><td>${money(four.total.awards)}</td><td class="big">${money(four.total.left)}</td></tr></tbody></table></div></section>` : ''}</div>`;
+  showToday(); if ($('#dates')) $('#dates').onclick = () => datesForm(s, c);
+  if ($('#sent')) $('#sent').onclick = () => form({ title: `Applied to ${c.name}`, save: 'Mark as applied', body: `<label>Date applied<input type="date" name="d" required max="${today()}" value="${today()}"></label>`, onSave: async v => { await store.saveColleges(s.id, [{ ...c, status: 'applied', dateApplied: v.d }]); await reload('Application recorded'); } });
   if ($('#marks')) $('#marks').onclick = () => marksForm(s, c);
   if ($('#progs')) $('#progs').onclick = async e => { e.target.disabled = true; try { const p = await L.programs(c.schoolId, settings.scorecardKey); if (!p.length) throw new Error('College Scorecard lists no bachelor’s degrees for this college.'); await store.saveColleges(s.id, [{ ...c, programs: p }]); await reload('Major data added'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
   $('#edit').onclick = () => collegeEdit(s, c); if ($('#addcost')) $('#addcost').onclick = () => collegeEdit(s, c); $('#award').onclick = () => awardForm(s, { collegeId: c.id }); wireAwards(s);

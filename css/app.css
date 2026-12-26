@@ -11,6 +11,8 @@ h1{font-size:clamp(28px,4.4vw,44px);font-weight:800;text-wrap:balance}
 h2{font-size:23px;font-weight:800}h3{font-size:17px;font-weight:700}
 p{margin:0;max-width:68ch}a{color:var(--navy)}
 main:focus{outline:none}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}main{flex:1;width:100%}
+footer{border-top:1px solid var(--line);color:var(--slate);font-size:14px;padding-block:16px}footer a{color:inherit;text-underline-offset:3px}footer a:hover{color:var(--navy)}footer .wrap{width:100%;text-align:left}
 :focus-visible{outline:3px solid var(--sky);outline-offset:2px;border-radius:4px}
 .wrap{max-width:1160px;margin:0 auto;padding-inline:20px}
 .muted{color:var(--slate)}.small{font-size:14px}.loading{padding:80px 20px;text-align:center;color:var(--slate)}
@@ -103,8 +105,21 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 
 .marks dl{display:flex;flex-wrap:wrap;gap:10px 26px;margin:4px 0}.marks dt{font-size:14px;color:var(--slate)}.marks dd{margin:0;font:800 20px/1.2 "Red Hat Display"}.times{display:block;margin-top:8px}
 
+/* deadline line */
+.track{overflow-x:auto;padding:4px 0 12px;margin-bottom:6px;position:relative}.track ol{list-style:none;margin:0;padding:0;display:flex;min-width:100%}
+.track li{flex:1 0 172px;max-width:300px;padding-right:18px;display:grid;align-content:start;gap:4px;position:relative}
+.track time{font-weight:700;font-size:15px;height:22px;line-height:22px;white-space:nowrap}.track li>i{display:block;height:20px;position:relative}
+.track li>i::before{content:"";position:absolute;left:0;right:-18px;top:8px;height:4px;background:var(--navy)}
+.track li>i::after{content:"";position:absolute;left:0;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--navy)}
+.track li:last-child>i::before{right:0}.track .past>i::before{background:#cfd4e2}.track .past>i::after{border-color:#a9b0c5}.track .past time{color:var(--slate)}
+.track .soon>i::after{background:var(--amber)}.track .alldone>i::after{background:currentColor;color:#a9b0c5;border-color:#a9b0c5}
+.track .now{flex:0 0 176px}.now time,.now strong{font-family:"Red Hat Display"}.track .now time{font-size:17px;font-weight:800}.track .now>i::after{width:24px;height:24px;top:-2px;background:var(--navy);box-shadow:0 0 0 5px #26265026}.now strong{font-size:20px;font-weight:800;line-height:1.2;margin-top:4px;white-space:nowrap}
+.gap{font-size:14px;color:var(--slate)}.soon .gap{color:#6d4700;font-weight:700}.track p{font-weight:600;font-size:15px;line-height:1.35;margin-top:4px}.track p a{display:block;font-weight:400;font-size:14px}.track .past p,.track .fin{color:var(--slate);font-weight:500}.tick{margin-right:5px}
+.dlist{display:grid;gap:14px}.drow{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:14px;align-items:end}.drow .check{min-height:44px}
+.zone{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+
 /* sign in */
-.door{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+.door{min-height:calc(100vh - 54px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 .door .in{display:grid;align-content:center;gap:22px;padding:40px clamp(24px,7vw,100px)}.door img{width:220px}
 .door .art{background:var(--navy);position:relative;overflow:hidden}.door .art svg{position:absolute;inset:0;width:100%;height:100%}
 .google{background:#fff;border-color:#747775;color:#1f1f1f;justify-self:start;min-height:48px}
@@ -126,6 +141,7 @@ dialog .actions{justify-content:flex-end}dialog .actions .danger{margin-right:au
  #nav .wrap{height:auto;flex-wrap:wrap;gap:0 10px;padding-top:8px}#nav .logo{margin-right:auto}#nav nav{order:3;width:100%;height:46px;margin:0 -10px;overflow-x:auto}#nav nav a{padding-inline:10px}
  .menu>button{max-width:170px}.fields{grid-template-columns:minmax(0,1fr)}.fields.four{grid-template-columns:repeat(2,minmax(0,1fr))}
  .band svg.path{width:104px;height:88px}.band h1,.band p{max-width:74%}.facts{max-width:none}.years{font-size:14px}.years th,.years td{padding-inline:4px}.sum .big{font-size:17px}
+ .drow{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding-top:12px}.drow>:first-child{grid-column:1/-1}
  dialog form{padding:20px}.list thead{display:none}.list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 0}.list td{border:0;padding:3px 0}.list td:last-child{text-align:left;grid-column:1/-1}.list td[data-l]:not(:empty)::before{content:attr(data-l) " ";color:var(--slate)}
  .cmp th:first-child{width:112px}
 }

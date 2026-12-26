@@ -1,7 +1,7 @@
 // All money and rating math lives here. No page or database code, so it can be tested alone.
 
 export const STATUS = {
-  applied: 'Applied', waitlisted: 'Waitlisted', offered: 'Offered',
+  planning: 'Planning', applied: 'Applied', waitlisted: 'Waitlisted', offered: 'Offered',
   accepted: 'Accepted', declined: 'Turned down', denied: 'Not admitted'
 };
 export const hasOffer = c => ['offered', 'accepted', 'declined'].includes(c.status);
@@ -108,6 +108,39 @@ export function program(school, sport, side, counts, override = {}) {
   if (manual) { score = Number(forced); detail = 'Rating entered by your family'; if (!has) status = 'Entered by hand'; }
   return { status, has, score, tier: tier(score), detail };
 }
+
+/* ---------- deadlines ---------- */
+export const PLANS = [['ED', 'Early decision'], ['ED2', 'Early decision II'], ['EA', 'Early action'], ['EA2', 'Early action II'], ['REA', 'Restrictive early action'], ['RD', 'Regular decision']];
+export const DATES_FOR = 2027;                          // the published dates are for students starting college this fall
+export const dayGap = (from, to) => Math.round((Date.parse(to + 'T12:00Z') - Date.parse(from + 'T12:00Z')) / 864e5);
+export const entryYear = (s, today) => Number(s.gradYear) || Number(today.slice(0, 4)) + (Number(today.slice(5, 7)) >= 8 ? 1 : 0);
+const iso = (md, year) => { const [m, d] = md.split('/').map(Number); return `${m >= 8 ? year - 1 : year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
+
+// Every deadline for one college. college.dates holds the family's changes:
+//   set  { RD: '2027-01-05' } moves a published date, '' hides it
+//   done { RD: true }         ticks one off
+//   own  [{ id, name, date, done }] dates the family added
+export function deadlines(student, college, school, today) {
+  if (['denied', 'declined'].includes(college.status)) return [];
+  const { set = {}, done = {}, own = [] } = college.dates || {}, year = entryYear(student, today), out = [];
+  const add = (key, name, date, isDone, source) => { const d = key in set ? set[key] : date; if (d) out.push({ key, name, date: d, done: !!isDone, source: key in set ? 'family' : source, college }); };
+  let apply = PLANS.map(([key, name], i) => ({ key, name, date: key in set ? set[key] : year === DATES_FOR && school?.dl?.[i] ? iso(school.dl[i], year) : '' })).filter(p => p.date).sort((a, b) => a.date.localeCompare(b.date));
+  const sent = college.status !== 'planning';
+  // Once the application is in, keep only the round it was sent for: the first deadline on or after that day.
+  if (sent && college.dateApplied && apply.length) apply = [apply.find(p => p.date >= college.dateApplied) || apply.at(-1)];
+  for (const p of apply) add(p.key, p.name, p.date, sent || done[p.key], 'published');
+  const taken = student.colleges?.some(c => c.status === 'accepted' && c.id !== college.id);
+  if (isOpenOffer(college) && !taken) add('reply', 'Reply to offer', `${year}-05-01`, college.status === 'accepted' || done.reply, 'usual');
+  for (const o of own) if (o.date) out.push({ key: o.id, name: o.name, date: o.date, done: !!o.done, source: 'family', college });
+  return out;
+}
+export const byDate = list => { const m = new Map(); [...list].sort((a, b) => a.date.localeCompare(b.date) || a.college.name.localeCompare(b.college.name)).forEach(x => m.set(x.date, [...(m.get(x.date) || []), x])); return [...m]; };
+export const nextUp = (list, today) => list.filter(x => !x.done && x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+export const awayText = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? `in ${n} days` : `${-n} days ago`;
+
+/* ---------- who may delete ---------- */
+// The student, or the parent who created the record.
+export const canManage = (s, uid) => s.studentUid === uid || s.createdBy === uid;
 
 /* ---------- sprint marks ---------- */
 // A track team's fastest times last season. Colleges run the 60m indoors and rarely the 55m.
