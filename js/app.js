@@ -5,10 +5,6 @@ import { COMMON, OTHER, majorName, hasMajor } from './majors.js';
 import * as I from './install.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
 document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a>`;
-// The .web.app address moves to .firebaseapp.com, where Google sign-in also works inside an installed app.
-if (firebaseConfig && location.host === firebaseConfig.projectId + '.web.app' && firebaseConfig.authDomain === firebaseConfig.projectId + '.firebaseapp.com') {
-  location.replace('https://' + firebaseConfig.authDomain + location.pathname + location.hash); await new Promise(() => {});
-}
 if (firebaseConfig) I.startWorker();
 const source = await (firebaseConfig ? import('./store-firebase.js') : import('./store-demo.js')).catch(e => {
   document.getElementById('page').innerHTML = '<p class="loading">BoundFor could not reach Firebase. Check your connection and reload the page.</p>'; throw e; });
