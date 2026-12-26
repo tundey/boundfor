@@ -226,6 +226,8 @@ export const awayText = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1
 /* ---------- who may delete ---------- */
 // The student, or the parent who created the record.
 export const canManage = (s, uid) => s.studentUid === uid || s.createdBy === uid;
+// Deleting is also open to the last parent linked, when the student has no sign-in. The database rules say the same.
+export const canDelete = (s, uid) => canManage(s, uid) || (s.parentUids.length === 1 && s.parentUids[0] === uid && !s.studentUid);
 
 /* ---------- sprint marks ---------- */
 // A track team's fastest times last season. Colleges run the 60m indoors and rarely the 55m.

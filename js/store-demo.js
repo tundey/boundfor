@@ -8,7 +8,7 @@ const col = (cid, schoolId, name, city, state, status, dateApplied, dateOffered,
 const award = (name, source, type, years, collegeId = '') => ({ id: id(), name, source, type, years, collegeId });
 
 const db = {
-  users: {}, admins: ['sample@boundfor.app', 'robin@example.com'], settings: { growth: 3, year: '2027-28' }, ranks: null,
+  users: {}, admins: ['sample@boundfor.app', 'robin@example.com'], settings: { growth: 3, year: '2027-28', lastBackup: new Date(Date.now() - 34 * 864e5).toISOString().slice(0, 10) }, ranks: null,
   students: [
     { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', major: '5138', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1', createdBy: 'p1',
       colleges: [

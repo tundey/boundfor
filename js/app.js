@@ -6,7 +6,7 @@ import { majorField } from './combo.js';
 import { workbook } from './xlsx.js';
 import * as I from './install.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
-document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a>`;
+document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#privacy">Privacy</a>`;
 if (firebaseConfig) I.startWorker();
 // ?preview=parent, maya, jordan or avery opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya.
 const look = firebaseConfig && ['parent', 'maya', 'jordan', 'avery', 'student'].find(r => r === new URLSearchParams(location.search).get('preview'));
@@ -81,7 +81,7 @@ async function reload(msg) { students = await store.listStudents(); await route(
 /* ---------- navigation ---------- */
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
-  const links = [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['profile', 'Profile'], ...(admin ? [['admin', 'Admin']] : [])];
+  const links = [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
   <div class="menu"><button aria-expanded="false" aria-haspopup="true"><span>${esc(me.name)}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
@@ -136,6 +136,7 @@ document.addEventListener('visibilitychange', async () => {
 
 let last;
 async function route() {
+  if (location.hash === '#privacy') { if (me) drawNav('privacy'); else nav.innerHTML = ''; privacyPage(); if (last !== 'privacy') scrollTo(0, 0); last = 'privacy'; return; }
   if (!user) return login();
   if (!me || !me.name?.trim() || !me.state || (isStudent() && !own())) return welcome();   // no account without a name and state
   const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college)-(.+)$/) || [];
@@ -149,16 +150,37 @@ async function route() {
   else if (view === 'admin') await adminPage();
   else isStudent() ? studentPage(own()) : parentPage();
   if (last !== h) { scrollTo(0, 0); if (last) page.focus({ preventScroll: true }); last = h; }
+  if (showKid) { const li = page.querySelector(`[data-kid="${CSS.escape(showKid)}"]`); showKid = ''; if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('here'); $('button, a', li)?.focus({ preventScroll: true }); } }
 }
 addEventListener('hashchange', route);
 const go = h => location.hash.slice(1) === h ? route() : location.hash = h;
+
+/* ---------- privacy ---------- */
+// Keep this true. Change it, and the date, whenever the app stores or sends something new.
+const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
+  <h2>What BoundFor keeps</h2><ul><li><b>About you:</b> your name, city, state, whether you are a parent or student, and the email on your Google account.</li><li><b>About each student:</b> name, city, state, email if entered, graduation year, intended major, and whether to show men’s or women’s teams.</li><li><b>What your family enters:</b> colleges, application results, costs, scholarships, aid, deadlines, notes, and contacts such as coaches.</li></ul>
+  <p>It never sees your Google password. It does not ask for grades, test scores, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
+  <h2>Who can see it</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open every record, to run the app and fix problems.</li></ul>
+  <p>Other families cannot see it. There are no ads and no tracking, and your data is not sold.</p>
+  <h2>Where it is</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
+  <p>Like any website, these services can see the internet address of the device you use.</p>
+  <h2>Getting a copy, or deleting it</h2><p>Your Profile page has both. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
+  <p>The administrator’s backup files may hold a copy for a while after you delete. Write to ask for that to be removed too.</p>
+  <h2>Age</h2><p>BoundFor is for high school students and their parents. It is not for children under 13.</p>
+  <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
+function privacyPage() {
+  page.innerHTML = `<div class="wrap"><section>${me ? '' : '<a class="logo" href="#dashboard"><img src="img/logo.svg" alt="BoundFor" style="height:34px;margin-bottom:26px"></a>'}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
+}
+// Opened over the sign-up form, so nothing typed there is lost.
+function privacyDialog() { const d = form({ title: 'Privacy', save: '', body: `<div class="prose">${PRIVACY}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
+document.addEventListener('click', e => { if (e.target.closest?.('a[href="#privacy"]') && $('#setup')) { e.preventDefault(); privacyDialog(); } });
 
 /* ---------- sign in and first visit ---------- */
 function login() {
   nav.innerHTML = ''; last = null;
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.700 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-8-6.200a24 24 0 000 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
   page.innerHTML = `<div class="door"><div class="in"><img src="img/logo.svg" alt="BoundFor"><h1>Every offer, every cost, one decision</h1><p>Track applications and scholarships, see what is left to pay at each college, and decide together.</p>
-  <button class="google">${G}Sign in with Google</button><p class="small muted">${store.demo ? 'In this preview, the Google button opens the sign-up form a new user sees.' : 'Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.'}</p><p class="err" role="alert"></p>${LOOK}${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
+  <button class="google">${G}Sign in with Google</button><p class="small muted">${store.demo ? 'In this preview, the Google button opens the sign-up form a new user sees.' : 'Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.'} <a href="#privacy">Privacy</a></p><p class="err" role="alert"></p>${LOOK}${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
   <div class="art"><svg viewBox="0 0 600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="draw" pathLength="1" d="M-20 780C120 560 300 480 452 210" fill="none" stroke="#ff6b4a" stroke-width="54"/>${[[128, 603], [239, 495], [343, 380]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="17" fill="${i > 0 ? '#fff' : '#262650'}" stroke="#fff" stroke-width="7"/>`).join('')}<path d="${starPath(486, 146, 92)}" fill="#ff6b4a"/></svg></div></div>`;
   if ($('.inst', page)) $('.inst', page).onclick = installApp;
   store.redirectError?.().then(e => { const box = $('.door .err'); if (e && box) box.textContent = problem(e); });
@@ -182,7 +204,7 @@ function welcome() {
   <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label></div></fieldset>
   ${personFields(me || {}, user.displayName || undefined)}<label>Email<input placeholder="${esc(user.email)}" readonly aria-label="Email, from your Google account: ${esc(user.email)}"></label>
   <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}<label class="wide">Student code <small>Only if a parent already created your account. It brings in everything they entered.</small><input name="code" autocomplete="off" placeholder="ABCD-2345"></label></div>
-  <p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Create account</button></div></form></section><section>${LOOK}</section></div>`;
+  <p class="err wide" role="alert"></p><p class="small muted wide">See <a href="#privacy">what BoundFor keeps and who can see it</a>.</p><div class="actions wide"><button class="go">Create account</button></div></form></section><section>${LOOK}</section></div>`;
   page.querySelectorAll('[data-as]').forEach(b => b.onclick = () => lookAround(b.dataset.as));
   const f = $('#setup'), stu = $('#stu'), sync = () => { stu.hidden = f.role.value !== 'student'; f.side.required = f.role.value === 'student' && !f.code.value; };
   f.onchange = f.oninput = sync; sync();
@@ -292,9 +314,11 @@ function studentPage(s) {
   if (!isStudent()) wireFamily(s);
 }
 
+let showKid = '';   // the student to scroll to when Profile opens from Edit details
 function studentForm(s) {
   form({ title: s ? `Edit ${s.name}` : 'Create a student', save: s ? 'Save changes' : 'Create student',
-    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" placeholder="name@example.com" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
+    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" placeholder="name@example.com" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}${s ? '<div><button type="button" class="text" id="todelete">Delete this student</button></div>' : ''}`,
+    ready: (f, close) => { if (s) $('#todelete', f).onclick = () => { close(); showKid = s.id; go('profile'); }; },
     onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); } });
 }
 function deleteForm(s) {
@@ -641,12 +665,20 @@ function printPage() {
 }
 
 /* ---------- profile ---------- */
+// Why this parent cannot delete a student, or nothing when they can.
+function whyNot(s) {
+  if (K.canDelete(s, user.uid)) return '';
+  const maker = s.parentUids.includes(s.createdBy) && (s.parentNames?.[s.createdBy] || 'the parent who created this record'), kid = s.studentUid && first(s);
+  if (maker) return `Only ${s.parentNames?.[s.createdBy] ? maker + ', who created this record,' : maker}${kid ? ` or ${kid}` : ''} can delete it.`;
+  if (kid) return `Only ${kid} can delete it, by deleting their own account.`;
+  return 'The parent who created this record is no longer linked. You can delete it if you become the only parent linked.';
+}
 function profilePage() {
-  const s = isStudent() && own(), mine = isStudent() ? [] : students.filter(x => K.canManage(x, user.uid));
+  const s = isStudent() && own(), kids = isStudent() ? [] : students;
   page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section>
   ${s ? `<section>${familyAccess(s)}</section>` : ''}
   <section class="zone"><div><h2>Export my data</h2><p class="muted small">${isStudent() ? 'Downloads a copy of your profile and everything in your record.' : 'Downloads a copy of your profile and everything for each student linked to you.'} It’s an Excel file, which Numbers and Google Sheets can open too.</p></div><button id="mine">Export my data</button></section>
-  ${mine.length ? `<section><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost and scholarship, for everyone linked. This cannot be undone. You can delete the students you created.</p><ul class="wipes">${mine.map(x => `<li><span>${esc(x.name)}</span><button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button></li>`).join('')}</ul></section>` : ''}
+  ${kids.length ? `<section id="kids"><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost and scholarship, for everyone linked. This cannot be undone.</p><ul class="wipes">${kids.map(x => { const no = whyNot(x); return `<li data-kid="${esc(x.id)}"><div>${esc(x.name)}${no ? `<p class="small muted">${esc(no)} To remove only yourself, use Family access on <a href="#student-${esc(x.id)}">${esc(first(x))}’s dashboard</a>.</p>` : ''}</div>${no ? '' : `<button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button>`}</li>`; }).join('')}</ul></section>` : ''}
   <section class="zone"><div><h2>Delete my account</h2><p class="muted small">${isStudent() ? 'Removes your sign-in and everything in your record, for everyone linked.' : 'Removes your sign-in and your link to each student.'} This cannot be undone.</p></div><button class="danger" id="bye">Delete my account</button></section></div>`;
   if (s) wireFamily(s);
   $('#mine').onclick = exportMine; page.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => deleteForm(students.find(x => x.id === b.dataset.wipe)));
@@ -695,9 +727,16 @@ function download(name, text, type) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(store.demo ? 'Downloads work on the live site, not in this preview' : 'Download started');
 }
+// Nothing is backed up by itself, so administrators are reminded after a month.
+const BACKUP_DAYS = 30, backupAge = () => settings.lastBackup ? K.dayGap(settings.lastBackup, today()) : null;
+const backupDue = () => { const n = backupAge(); return n == null || n >= BACKUP_DAYS; };
+function backupNote() {
+  const n = backupAge(), when = n == null ? '' : `Last backup downloaded ${day(settings.lastBackup)}, ${n < 1 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'}.`;
+  return backupDue() ? `<div class="note backup"><p><b>${n == null ? 'No backup has been downloaded yet.' : 'It’s time for a new backup.'}</b> ${when} Without one, records deleted by mistake cannot be brought back.</p><button id="dx2">Download backup</button></div>` : `<p class="small muted" style="margin-top:8px">${when} The next one is due in ${plural(BACKUP_DAYS - n, 'day')}.</p>`;
+}
 async function adminPage() {
   const admins = await store.listAdmins();
-  page.innerHTML = `<div class="wrap"><section><h1>Admin</h1></section>
+  page.innerHTML = `<div class="wrap"><section><h1>Admin</h1>${backupNote()}</section>
   <section class="cols"><div><h2>Settings</h2><form id="set" class="fields" style="margin-top:16px" novalidate><label class="wide">College Scorecard key <small>Free from <a href="https://api.data.gov/signup/" target="_blank" rel="noopener">api.data.gov</a>. Without one, a shared key allows only a few lookups an hour.</small><input name="scorecardKey" autocomplete="off" value="${esc(settings.scorecardKey)}"></label><label>Yearly cost increase, %<input name="growth" type="number" min="0" max="15" step="0.1" value="${growth()}"></label><p class="err wide"></p><div class="actions wide"><button class="go">Save settings</button></div></form></div>
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
   <section><h2>College data</h2><p style="margin:8px 0 14px">Looks up every college again for all families: location, published costs, typical prices, academic measures, majors and U.S. News rank. ${settings.refreshed ? `Last refreshed ${day(settings.refreshed)}.` : ''}</p><div class="actions"><button id="rf">Refresh all colleges</button></div></section>
@@ -708,7 +747,8 @@ async function adminPage() {
   page.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => ask('Remove this administrator?', esc(b.dataset.ad), 'Remove', async () => { await store.removeAdmin(b.dataset.ad); await adminPage(); toast('Administrator removed'); }));
   const act = (id, fn) => $(id).onclick = async e => { e.target.disabled = true; try { await fn(); } catch (x) { console.error(x); toast(problem(x)); } e.target.disabled = false; };
   act('#rx', async () => download('boundfor-rankings.csv', L.ranksCSV(), 'text/csv'));
-  act('#dx', async () => download(`boundfor-backup-${today()}.json`, JSON.stringify(await store.exportAll(), null, 1), 'application/json'));
+  const backup = async () => { download(`boundfor-backup-${today()}.json`, JSON.stringify(await store.exportAll(), null, 1), 'application/json'); await store.saveSettings({ lastBackup: today() }); settings.lastBackup = today(); drawNav('admin'); await adminPage(); };
+  act('#dx', backup); if ($('#dx2')) act('#dx2', backup);
   act('#cx', async () => { const d = await store.exportAll(); download(`boundfor-colleges-${today()}.csv`, K.toCSV([['student', 'college', 'city', 'state', 'status', 'date_applied', 'date_offered', 'freshman_cost', 'freshman_scholarships', 'freshman_grants', 'freshman_left_to_pay', 'freshman_loans', 'freshman_work_study', 'four_year_left_to_pay'],
     ...d.students.flatMap(s => s.colleges.map(c => { const b = K.yearBreakdown(c, s.scholarships); return [s.name, c.name, c.city, c.state, K.STATUS[c.status], c.dateApplied, c.dateOffered, b.cost, b.awards - b.grants, b.grants, b.left, b.loans, b.work, K.fourYears(c, s.scholarships, growth()).total.left]; }))]), 'text/csv'); });
   act('#rf', refreshAll);
@@ -756,7 +796,7 @@ if (look) await store.signIn(look);
 try { if (sessionStorage.getItem('bf-deleted')) { sessionStorage.removeItem('bf-deleted'); toast('Your account was deleted'); } } catch { /* only a message */ }
 store.onUser(async u => {
   user = u; me = null; students = []; admin = false; compare = {};
-  if (!u) return login();
+  if (!u) return route();
   page.innerHTML = '<p class="loading">Opening your dashboard</p>';
   try {
     let ranks; [me, admin, students, settings, ranks] = await Promise.all([store.getProfile(), store.isAdmin(), store.listStudents(), store.getSettings(), store.getRanks()]);

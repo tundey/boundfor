@@ -86,3 +86,5 @@ test('all set once every step is done', () => { const T = '2026-12-26', keys = [
 
 test('deleting an account', () => { const p = (o, uid) => { const [x] = K.planLeave([{ parentUids: [], studentUid: null, createdBy: 'a', ...o }], uid); return [x.action, x.next || '']; };
   assert.deepEqual(p({ parentUids: ['a', 'b'], studentUid: 'kid' }, 'kid'), ['delete', '']); assert.deepEqual(p({ parentUids: ['a'] }, 'a'), ['delete', '']); assert.deepEqual(p({ parentUids: ['a', 'b'] }, 'a'), ['leave', 'b']); assert.deepEqual(p({ parentUids: ['a', 'b'] }, 'b'), ['leave', '']); assert.deepEqual(p({ parentUids: ['a'], studentUid: 'kid' }, 'a'), ['leave', '']); });
+
+test('who can delete a student', () => { const s = (o = {}) => ({ parentUids: ['a', 'b'], studentUid: null, createdBy: 'a', ...o }); assert.equal(K.canDelete(s(), 'a'), true); assert.equal(K.canDelete(s(), 'b'), false); assert.equal(K.canDelete(s({ parentUids: ['b'] }), 'b'), true); assert.equal(K.canDelete(s({ parentUids: ['b'], studentUid: 'k' }), 'b'), false); assert.equal(K.canDelete(s({ studentUid: 'k' }), 'k'), true); });
