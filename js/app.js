@@ -167,7 +167,7 @@ const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
   <p>Like any website, these services can see the internet address of the device you use.</p>
   <h2>Getting a copy, or deleting it</h2><p>Your Profile page has both. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
   <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too.</p>
-  <h2>Age</h2><p>BoundFor is for high school students and their parents. It is not for children under 13.</p>
+  <h2>Who it’s for</h2><p>BoundFor is for high school students and their parents or guardians, and everyone confirms that when signing up. It is not for children under 13. New families join by invitation. The invitation code is not kept on your profile.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
 function privacyPage() {
   page.innerHTML = `<div class="wrap"><section>${me ? '' : '<a class="logo" href="#dashboard"><img src="img/logo.svg" alt="BoundFor" style="height:34px;margin-bottom:26px"></a>'}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
@@ -181,7 +181,7 @@ function login() {
   nav.innerHTML = ''; last = null;
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.700 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-8-6.200a24 24 0 000 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
   page.innerHTML = `<div class="door"><div class="in"><img src="img/logo.svg" alt="BoundFor"><h1>Every offer, every cost, one decision</h1><p>Track applications and scholarships, see what is left to pay at each college, and decide together.</p>
-  <button class="google">${G}Sign in with Google</button><p class="small muted">${store.demo ? 'In this preview, the Google button opens the sign-up form a new user sees.' : 'Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.'} <a href="#privacy">Privacy</a></p><p class="err" role="alert"></p>${LOOK}${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
+  <button class="google">${G}Sign in with Google</button><p class="small muted">${store.demo ? 'In this preview, the Google button opens the sign-up form a new user sees.' : 'Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.'} <a href="#privacy">Privacy</a></p><p class="small muted">New families need an invitation code.</p><p class="err" role="alert"></p>${LOOK}${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
   <div class="art"><svg viewBox="0 0 600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="draw" pathLength="1" d="M-20 780C120 560 300 480 452 210" fill="none" stroke="#ff6b4a" stroke-width="54"/>${[[128, 603], [239, 495], [343, 380]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="17" fill="${i > 0 ? '#fff' : '#262650'}" stroke="#fff" stroke-width="7"/>`).join('')}<path d="${starPath(486, 146, 92)}" fill="#ff6b4a"/></svg></div></div>`;
   if ($('.inst', page)) $('.inst', page).onclick = installApp;
   store.redirectError?.().then(e => { const box = $('.door .err'); if (e && box) box.textContent = problem(e); });
@@ -193,37 +193,57 @@ const sideField = v => `<label>Show ratings for<select name="side" required>${op
 // hint is shown in grey. On sign-up it is the Google name, as an example only: it still has to be entered.
 const personFields = (p, hint = 'First and last name') => `<label>Name<input name="name" required pattern=".*\\S.*" title="Enter a name" maxlength="80" autocomplete="name" placeholder="${esc(hint)}" value="${esc(p.name)}"></label><label>City<input name="city" required pattern=".*\\S.*" title="Enter a city" maxlength="60" value="${esc(p.city)}"></label><label>State<select name="state" required>${stateOptions(p.state || HOME_STATE)}</select></label>`;
 const majorText = s => s.major === 'undecided' ? 'undecided major' : majorName(s.major);
-// Graduation years start at 2027. A menu keeps every choice a real year.
+// For high school students: this year and the next four, starting no earlier than 2027.
+// A year already saved stays on the list, so a student who has graduated can still be edited.
 const FIRST_CLASS = 2027, HOME_STATE = 'MD';
-const yearField = v => { const now = Number(v) || FIRST_CLASS, last = Math.max(FIRST_CLASS, new Date().getFullYear()) + 12, years = Array.from({ length: last - FIRST_CLASS + 1 }, (_, i) => FIRST_CLASS + i);
-  return `<label>High school graduation year<select name="gradYear" required>${years.map(y => opt(y, y, now)).join('')}</select></label>`; };
+const yearField = v => { const saved = Number(v) || 0, year = new Date().getFullYear(), from = Math.max(FIRST_CLASS, year), years = Array.from({ length: Math.max(1, year + 5 - from) }, (_, i) => from + i), list = saved && !years.includes(saved) ? [...years, saved].sort() : years;
+  return `<label>High school graduation year<select name="gradYear" required>${list.map(y => opt(y, y, saved || from)).join('')}</select></label>`; };
 
+// An invitation link carries its code as ?invite=. It is kept for this tab until sign-up is finished.
+function invited() { try { const q = K.cleanCode(new URLSearchParams(location.search).get('invite')); if (q) sessionStorage.setItem('bf-invite', q); return q || sessionStorage.getItem('bf-invite') || ''; } catch { return K.cleanCode(new URLSearchParams(location.search).get('invite')); } }
+function forgetInvite() { try { sessionStorage.removeItem('bf-invite'); } catch { /* only a convenience */ } if (new URLSearchParams(location.search).has('invite')) history.replaceState(null, '', location.pathname + location.hash); }
+invited();
 function welcome() {
   drawNavBare();
-  const role = me?.role || '';
+  // A new person needs a code. Someone whose profile is already saved, or an administrator, does not.
+  const role = me?.role || '', needs = !me && !admin, sent = invited();
   page.innerHTML = `<div class="wrap"><section><h1>Set up your account</h1></section><section><form id="setup" class="fields" novalidate>
+  <label class="wide" id="codebox">${needs ? 'Invitation code' : 'Student code'} <small>${needs ? 'New families need an invitation. If your family already uses BoundFor, enter the student code instead.' : 'Only if a parent already created your record. It brings in everything they entered.'}</small><input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-2345" style="max-width:240px" value="${esc(needs && sent ? K.showCode(sent) : '')}"><small id="codesay" role="status">${needs && store.sampleInvite ? `In this preview, use ${K.showCode(store.sampleInvite)}` : ''}</small></label>
   <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label></div></fieldset>
   ${personFields(me || {}, user.displayName || undefined)}<label>Email<input placeholder="${esc(user.email)}" readonly aria-label="Email, from your Google account: ${esc(user.email)}"></label>
-  <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}<label class="wide">Student code <small>Only if a parent already created your account. It brings in everything they entered.</small><input name="code" autocomplete="off" placeholder="ABCD-2345"></label></div>
+  <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}</div>
+  <label class="check wide"><input type="checkbox" name="hs">I’m a high school student, or the parent or guardian of one.</label>
   <p class="err wide" role="alert"></p><p class="small muted wide">See <a href="#privacy">what BoundFor keeps and who can see it</a>.</p><div class="actions wide"><button class="go">Create account</button></div></form></section><section>${LOOK}</section></div>`;
   page.querySelectorAll('[data-as]').forEach(b => b.onclick = () => lookAround(b.dataset.as));
-  const f = $('#setup'), stu = $('#stu'), sync = () => { stu.hidden = f.role.value !== 'student'; f.side.required = f.role.value === 'student' && !f.code.value; };
-  f.onchange = f.oninput = sync; sync();
+  const f = $('#setup'), stu = $('#stu'), box = $('#codebox'), say = $('#codesay'), hint = say.textContent; let found = null, asked = '';
+  const sync = () => { const kid = f.role.value === 'student', joins = found?.kind === 'student' || (!needs && f.code.value); stu.hidden = !kid || joins; f.side.required = kid && !joins; box.hidden = !needs && !kid; };
+  // Looks the code up once it is complete, so the form can show only what that person needs.
+  const look = async () => { const code = K.cleanCode(f.code.value); if (code === asked) return found; asked = code; found = null;
+    if (code.length === 8) { const r = await store.checkCode(code).catch(x => ({ error: problem(x) })); if (asked !== code) return found; found = r; }
+    say.textContent = !found ? hint : found.error || (found.kind === 'student' ? 'This links you to your family’s student.' : 'Invitation accepted.'); say.className = found?.error ? 'bad' : found ? 'good' : ''; sync(); return found; };
+  f.onchange = f.oninput = e => { sync(); if (!e || e.target === f.code) look(); }; sync(); look();
   f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f); err.textContent = '';
     if (!f.role.value) { err.textContent = 'Choose parent or student.'; return; }
     if (!user.email) { err.textContent = 'Your Google account did not share an email address. Log out and sign in with an account that has one.'; return; }
     const need = [['name', 'name'], ['city', 'city'], ['state', 'state']].filter(([k]) => !f[k].value.trim());
     if (need.length) { const w = need.map(([, t]) => t); err.textContent = `Enter your ${w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0]}.`; f[need[0][0]].focus(); return; }
     const bad = [...f.elements].find(x => !x.checkValidity()); if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
-    const v = Object.fromEntries(new FormData(f)), b = $('.go', f); b.disabled = true;
+    const v = Object.fromEntries(new FormData(f)), b = $('.go', f); if (box.hidden) v.code = '';
+    if (needs && !me && !v.code.trim()) { err.textContent = 'Enter your invitation code, or your family’s student code.'; f.code.focus(); return; }
+    if (!f.hs.checked) { err.textContent = 'Check the box to confirm this is for a high school student.'; f.hs.focus(); return; }
+    b.disabled = true;
     try {
+      let code = null; if (v.code.trim()) { asked = ''; code = await look() || { error: 'A code has eight letters and numbers.' }; if (code.error) { f.code.focus(); throw new Error(code.error); } }
+      if (f.side.required && !v.side) { f.side.focus(); throw new Error('Choose whether to show men’s or women’s teams.'); }
       const p = { role: v.role, name: v.name.trim(), city: v.city.trim(), state: v.state };
-      await store.saveProfile(p);
-      if (v.role === 'student' && !own()) v.code.trim() ? await store.claimByCode(v.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
-      me = await store.getProfile(); students = await store.listStudents(); go('dashboard');
+      if (needs && !me) await store.register(p, code); else await store.saveProfile(p);
+      me = await store.getProfile();   // saved from here on, so trying again does not need the code twice
+      if (code?.kind === 'student' && v.role === 'parent') await store.linkByCode(code.code, p.name);
+      if (v.role === 'student' && !own()) code?.kind === 'student' ? await store.claimByCode(code.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
+      students = await store.listStudents(); forgetInvite(); go('dashboard');
     } catch (x) { console.error(x); err.textContent = problem(x); b.disabled = false; } };
 }
-function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" style="margin-right:auto"><img src="img/logo.svg" alt="BoundFor"></span><button class="text">Log out</button></div>`; $('button', nav).onclick = () => store.signOut(); }
+function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" style="margin-right:auto"><img src="img/logo.svg" alt="BoundFor"></span><button class="text">Log out</button></div>`; $('button', nav).onclick = () => me || students.length ? store.signOut() : store.discard(); }
 
 /* ---------- dashboards ---------- */
 function headline(s) {
@@ -758,14 +778,21 @@ function restoreForm() {
       await store.importAll(b); settings = await store.getSettings(); if (b.ranks) await L.loadDirectory(b.ranks); await reload(`Imported ${plural(b.students.length, 'student')}`); } });
 }
 async function adminPage() {
-  const admins = await store.listAdmins();
+  const [admins, invites] = await Promise.all([store.listAdmins(), store.listInvites()]);
   page.innerHTML = `<div class="wrap"><section><h1>Admin</h1>${backupNote()}</section>
   <section class="cols"><div><h2>Settings</h2><form id="set" class="fields" style="margin-top:16px" novalidate><label class="wide">College Scorecard key <small>Free from <a href="https://api.data.gov/signup/" target="_blank" rel="noopener">api.data.gov</a>. Without one, a shared key allows only a few lookups an hour.</small><input name="scorecardKey" autocomplete="off" value="${esc(settings.scorecardKey)}"></label><label>Yearly cost increase, %<input name="growth" type="number" min="0" max="15" step="0.1" value="${growth()}"></label><p class="err wide"></p><div class="actions wide"><button class="go">Save settings</button></div></form></div>
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
+  <section><div class="head"><div><h2>Invitations</h2><p class="small muted">A new family needs one to sign up. After that, they add family members with the student code.</p></div><button id="ask">Create an invitation</button></div>${invites.length ? `<ul class="wipes">${invites.map(i => { const gone = i.expires < new Date().toISOString(); return `<li><div><b>${K.showCode(i.id)}</b>${i.note ? ` for ${esc(i.note.replace(/^for /i, ''))}` : ''}<p class="small muted">${i.left < 1 ? 'Used' : gone ? 'Expired ' + day(i.expires.slice(0, 10)) : `${i.places > 1 ? `${i.left} of ${i.places} places left` : 'Not used yet'}. Expires ${day(i.expires.slice(0, 10))}`}</p></div><div class="actions" style="flex-wrap:nowrap">${i.left > 0 && !gone ? `<button data-copy="${esc(i.id)}">Copy link</button>` : ''}<button class="text" data-uninvite="${esc(i.id)}">${i.left > 0 && !gone ? 'Cancel' : 'Remove'}</button></div></li>`; }).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
   <section><h2>College data</h2><p style="margin:8px 0 14px">Looks up every college again for all families: location, published costs, typical prices, academic measures, majors and U.S. News rank. ${settings.refreshed ? `Last refreshed ${day(settings.refreshed)}.` : ''}</p><div class="actions"><button id="rf">Refresh all colleges</button></div></section>
   <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. U.S. News 2027 ranks by major cover business, computer science, economics, engineering, nursing and psychology, and only some schools. The file also has columns for each school’s top sprint times. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
   <section><h2>All data</h2><p style="margin:8px 0 14px">The backup holds every family’s records and is locked with a password. The colleges export is not locked, and it names students, so keep it somewhere private. Importing a backup adds its records and replaces any that share the same id. Nothing else is deleted.</p><div class="actions"><button id="dx">Export backup (JSON)</button><button id="cx">Export colleges (CSV)</button><button id="di">Import backup (JSON)</button></div></section></div>`;
   $('#set').onsubmit = async e => { e.preventDefault(); const f = e.target, g = f.growth; if (!g.checkValidity() || g.value === '') { $('.err', f).textContent = 'Yearly cost increase should be between 0 and 15.'; return; } try { const v = { scorecardKey: f.scorecardKey.value.trim(), growth: Number(g.value) }; await store.saveSettings(v); Object.assign(settings, v); $('.err', f).textContent = ''; toast('Settings saved'); } catch (x) { $('.err', f).textContent = problem(x); } };
+  const linkTo = code => location.origin + location.pathname + '?invite=' + code;
+  const copyLink = async code => { try { await navigator.clipboard.writeText(linkTo(code)); toast('Invitation link copied'); } catch { form({ title: 'Invitation link', save: '', body: `<label>Copy this link<input readonly value="${esc(linkTo(code))}"></label>`, ready: f => $('input', f).select() }); } };
+  $('#ask').onclick = () => form({ title: 'Create an invitation', save: 'Create invitation', body: `<label>Who is it for? <small>Optional, to help you keep track</small><input name="note" maxlength="60" autocomplete="off"></label><div class="fields"><label>How many families can use it<select name="places">${[1, 5, 10, 25, 50].map(n => opt(n, n === 1 ? '1 family' : n + ' families', 1)).join('')}</select></label><label>Works for<select name="days">${[[7, '7 days'], [30, '30 days'], [90, '90 days']].map(([n, t]) => opt(n, t, 30)).join('')}</select></label></div>`,
+    onSave: async v => { const code = await store.createInvite({ note: v.note.trim(), places: Number(v.places), days: Number(v.days) }); await adminPage(); toast(`Invitation ${K.showCode(code)} created`); } });
+  page.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyLink(b.dataset.copy));
+  page.querySelectorAll('[data-uninvite]').forEach(b => b.onclick = async () => { b.disabled = true; try { await store.deleteInvite(b.dataset.uninvite); await adminPage(); toast('Invitation removed'); } catch (x) { toast(problem(x)); b.disabled = false; } });
   $('#addad').onclick = () => form({ title: 'Add an administrator', save: 'Add administrator', body: '<label>Google account email<input name="e" type="email" required></label>', onSave: async v => { await store.addAdmin(v.e); await adminPage(); toast('Administrator added'); } });
   page.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => ask('Remove this administrator?', esc(b.dataset.ad), 'Remove', async () => { await store.removeAdmin(b.dataset.ad); await adminPage(); toast('Administrator removed'); }));
   const act = (id, fn) => $(id).onclick = async e => { e.target.disabled = true; try { await fn(); } catch (x) { console.error(x); toast(problem(x)); } e.target.disabled = false; };

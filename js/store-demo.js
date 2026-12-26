@@ -42,7 +42,7 @@ export const onUser = fn => { tell = fn; fn(user); };
 export async function signIn(as = 'parent') {
   if (as === 'student') as = 'maya';
   const [uid, displayName] = PEOPLE[as] || ['n' + id(), 'New Person'];
-  user = { uid, email: uid[0] === 's' ? as + '@example.com' : 'sample@boundfor.app', displayName };
+  user = { uid, email: uid[0] === 's' ? as + '@example.com' : uid === 'p1' ? 'sample@boundfor.app' : 'you@example.com', displayName };
   // Someone who deleted their account comes back when they are previewed again.
   if (PEOPLE[as] && !db.users[uid]) for (const o of SAMPLE) { const now = db.students.find(s => s.id === o.id);
     if (as === o.id && !now) db.students.push(clone(o));
@@ -54,6 +54,19 @@ export async function signIn(as = 'parent') {
 }
 export const signOut = async () => { user = null; tell(null); };
 export const getProfile = async () => db.users[user.uid] ? { ...db.users[user.uid], uid: user.uid } : null;
+export const sampleInvite = 'TRYAPP27';
+const invites = [{ id: sampleInvite, left: 10, places: 10, note: 'For trying the preview', expires: new Date(Date.now() + 30 * 864e5).toISOString() }];
+export async function checkCode(raw) {
+  const code = cleanCode(raw); if (code.length !== 8) return { error: 'A code has eight letters and numbers.' };
+  if (db.students.some(s => s.code === code)) return { code, kind: 'student' };
+  const i = invites.find(i => i.id === code);
+  return !i ? { error: 'That code does not match an invitation or a student. Check it with the person who gave it to you.' } : i.left < 1 ? { error: 'That invitation has already been used. Ask for a new one.' } : { code, kind: 'invite' };
+}
+export async function register(p, { code, kind }) { await saveProfile(p); if (kind === 'invite') invites.find(i => i.id === code).left--; }
+export const listInvites = async () => clone(invites).sort((a, b) => b.expires.localeCompare(a.expires));
+export async function createInvite({ places, days, note }) { const code = makeCode(); invites.push({ id: code, left: places, places, note, expires: new Date(Date.now() + days * 864e5).toISOString() }); return code; }
+export const deleteInvite = async code => { invites.splice(invites.findIndex(i => i.id === code), 1); };
+export const discard = () => signOut();
 export const saveProfile = async p => { db.users[user.uid] = { ...p, email: user.email }; };
 export const isAdmin = async () => db.admins.includes(user.email);
 export const listStudents = async () => clone(db.students.filter(s => s.parentUids.includes(user.uid) || s.studentUid === user.uid)).sort((a, b) => a.name.localeCompare(b.name));

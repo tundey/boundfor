@@ -39,6 +39,33 @@ export async function signOut() {   // also removes the saved copy, in case the 
 const offlineOK = (p, fallback) => p.catch(e => { if (e.code === 'unavailable') return fallback; throw e; });
 
 export async function getProfile() { const d = await getDoc(doc(db, 'users', me().uid)); return d.exists() ? { ...d.data(), uid: me().uid } : null; }
+// What a sign-up code is for: 'student' (a family already here) or 'invite' (a new family).
+export async function checkCode(raw) {
+  const code = cleanCode(raw); if (code.length !== 8) return { error: 'A code has eight letters and numbers.' };
+  const [s, i] = await Promise.all(['codes', 'invites'].map(k => getDoc(doc(db, k, code))));
+  if (s.exists()) return { code, kind: 'student' };
+  if (!i.exists()) return { error: 'That code does not match an invitation or a student. Check it with the person who gave it to you.' };
+  if (i.data().left < 1) return { error: 'That invitation has already been used. Ask for a new one.' };
+  if (i.data().expires.toMillis() < Date.now()) return { error: 'That invitation has expired. Ask for a new one.' };
+  return { code, kind: 'invite' };
+}
+// Creates the profile and uses up the invitation together. The code is then dropped from the profile.
+export async function register(p, { code, kind }) {
+  const mine = doc(db, 'users', me().uid), ticket = doc(db, 'invites', code);
+  await S.runTransaction(db, async t => {
+    const left = kind === 'invite' ? (await t.get(ticket)).data()?.left : 0;
+    t.set(mine, { role: p.role, name: p.name, city: p.city, state: p.state, email: me().email, invite: code });
+    if (kind === 'invite') t.update(ticket, { left: left - 1 });
+  });
+  await updateDoc(mine, { invite: S.deleteField() }).catch(e => console.warn(e));
+}
+export const listInvites = async () => rows(await getDocs(collection(db, 'invites'))).map(i => ({ ...i, expires: i.expires.toDate().toISOString() })).sort((a, b) => b.expires.localeCompare(a.expires));
+export async function createInvite({ places, days, note }) {
+  const code = makeCode(); await setDoc(doc(db, 'invites', code), { left: places, places, note, expires: new Date(Date.now() + days * 864e5) }); return code;
+}
+export const deleteInvite = code => deleteDoc(doc(db, 'invites', code));
+// Someone who signed in but never registered leaves nothing behind when they log out.
+export async function discard() { try { await A.deleteUser(me()); } catch (e) { console.warn(e); } return signOut(); }
 export const saveProfile = p => setDoc(doc(db, 'users', me().uid), { role: p.role, name: p.name, city: p.city, state: p.state, email: me().email }, { merge: true });
 export async function isAdmin() { try { return (await getDoc(doc(db, 'admins', me().email.toLowerCase()))).exists(); } catch { return false; } }
 

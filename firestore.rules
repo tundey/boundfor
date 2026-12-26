@@ -12,12 +12,38 @@ service cloud.firestore {
     // People can read and edit only their own profile.
     match /users/{user} {
       allow read: if signedIn() && uid() == user || isAdmin();
-      allow create, update: if (signedIn() && uid() == user
-        && request.resource.data.keys().hasOnly(['role', 'name', 'city', 'state', 'email'])
-        && complete(request.resource.data)
-        && request.resource.data.role in ['parent', 'student']
-        && request.resource.data.email == request.auth.token.email) || isAdmin();
+      allow create: if (mine() && invited(request.resource.data.get('invite', ''))) || isAdmin();
+      allow update: if mine() || isAdmin();
+      function mine() {
+        return signedIn() && uid() == user
+          && request.resource.data.keys().hasOnly(['role', 'name', 'city', 'state', 'email', 'invite'])
+          && complete(request.resource.data)
+          && request.resource.data.role in ['parent', 'student']
+          && request.resource.data.email == request.auth.token.email;
+      }
+      // Signing up takes a family's student code, or an invitation that is used up in the same step.
+      function invited(code) {
+        return code is string && code.matches('^[A-Z0-9]{8}$')
+          && (exists(/databases/$(database)/documents/codes/$(code)) || takesInvite(code));
+      }
+      function takesInvite(code) {
+        return exists(/databases/$(database)/documents/invites/$(code))
+          && getAfter(/databases/$(database)/documents/invites/$(code)).data.left == get(/databases/$(database)/documents/invites/$(code)).data.left - 1;
+      }
       allow delete: if signedIn() && uid() == user || isAdmin();
+    }
+
+    // Invitations for new families. Only administrators make or list them. Using one takes away a single place,
+    // and only while creating a profile that names it.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['left'])
+        && request.resource.data.left == resource.data.left - 1 && request.resource.data.left >= 0
+        && request.time < resource.data.expires
+        && !exists(/databases/$(database)/documents/users/$(uid()))
+        && getAfter(/databases/$(database)/documents/users/$(uid())).data.invite == code);
     }
 
     // A code can be looked up only when you already know it. Codes can never be listed.
@@ -39,6 +65,7 @@ service cloud.firestore {
         && ((request.resource.data.parentUids == [uid()] && request.resource.data.studentUid == null)
          || (request.resource.data.parentUids == [] && request.resource.data.studentUid == uid()))
         && request.resource.data.createdBy == uid()
+        && exists(/databases/$(database)/documents/users/$(uid()))
         && complete(request.resource.data));
 
       allow update: if isAdmin() || familyEdit() || joinAsParent() || joinAsStudent();

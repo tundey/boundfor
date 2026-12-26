@@ -135,6 +135,7 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 .wipes li p{font-weight:400;margin:2px 0 0;max-width:460px}.wipes li.here{background:var(--soft);box-shadow:0 0 0 8px var(--soft)}
 .prose{max-width:680px;margin-top:10px}.prose h2{font-size:20px;margin:26px 0 8px}.prose p{margin:8px 0 0}.prose ul{margin:0;padding-left:20px;display:grid;gap:7px}
 nav a:has(.dot){position:relative}.dot{position:absolute;top:6px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--amber)}.backup{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-top:16px}.backup p{margin:0;max-width:620px}
+.wipes button{white-space:nowrap;flex:none}#codesay.good{color:var(--green);font-weight:600}#codesay.bad{color:var(--red);font-weight:600}
 .losing{margin:0;padding-left:20px;display:grid;gap:6px}
 .zone{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
 
@@ -167,6 +168,7 @@ body:has(#update:not([hidden])) #toast{bottom:calc(92px + env(safe-area-inset-bo
  .menu>button{max-width:170px}.fields{grid-template-columns:minmax(0,1fr)}.fields.four{grid-template-columns:repeat(2,minmax(0,1fr))}
  .band svg.path{width:104px;height:88px}.band h1,.band p{max-width:74%}.facts{max-width:none}.years{font-size:14px}.years th,.years td{padding-inline:4px}.sum .big{font-size:17px}
  .prices>div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.prices .meter{grid-column:1/-1;grid-row:2}
+ #page .wipes li:has([data-uninvite]){flex-wrap:wrap}.wipes li>div:first-child{min-width:0;overflow-wrap:anywhere}
  .todo li{grid-template-columns:1fr;gap:0;padding:8px 0}.todo .small{padding-left:41px}
  .drow{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding-top:12px}.drow>:first-child{grid-column:1/-1}
  dialog form{padding:20px}.list thead{display:none}.list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 0}.list td{border:0;padding:3px 0}.list td:last-child{text-align:left;grid-column:1/-1}.list td[data-l]:not(:empty)::before{content:attr(data-l) " ";color:var(--slate)}
