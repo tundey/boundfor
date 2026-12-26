@@ -16,7 +16,9 @@ service cloud.firestore {
       allow update: if mine() || isAdmin();
       function mine() {
         return signedIn() && uid() == user
-          && request.resource.data.keys().hasOnly(['role', 'name', 'city', 'state', 'email', 'invite'])
+          && request.resource.data.keys().hasOnly(['role', 'name', 'city', 'state', 'email', 'invite', 'lastLogin', 'lastActive'])
+          && request.resource.data.get('lastLogin', request.time) is timestamp
+          && request.resource.data.get('lastActive', request.time) is timestamp
           && complete(request.resource.data)
           && request.resource.data.role in ['parent', 'student']
           && request.resource.data.email == request.auth.token.email;

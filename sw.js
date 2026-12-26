@@ -1,7 +1,7 @@
 // Lets BoundFor be installed and opened without a connection.
 // Our own files: newest version from the network, saved copy if the network fails or is slow.
 // Student records are not handled here. Firestore keeps its own saved copy.
-const CACHE = 'boundfor-22';
+const CACHE = 'boundfor-24';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/calc.js', 'js/combo.js', 'js/xlsx.js', 'js/lock.js', 'js/config.js', 'js/install.js', 'js/lookup.js', 'js/majors.js',
   'js/store-firebase.js', 'js/store-demo.js', 'data/directory.json', 'fonts/red-hat-display.woff2', 'fonts/red-hat-text.woff2', 'img/logo.svg', 'img/favicon.svg', 'img/icon-192.png'];
 const SDK = 'https://www.gstatic.com/firebasejs/';

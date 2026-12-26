@@ -88,6 +88,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 - Backups are locked with a password chosen at export (AES-256, `lock.js`). A lost password cannot be recovered. Backups from before this change are plain files and still import.
 - Nothing is backed up automatically. The Admin link shows a dot when no backup has been exported for 30 days.
 - Administrators can open, change and delete any record from Records. An account can be administrator only, with no parent or student pages. Deleting an account there removes its data. The Google sign-in itself is deleted in the Firebase console, under Authentication.
+- Records shows when each account was last active and last logged in. Each person's Profile page shows their own last login. Times are saved in UTC and shown in the viewer's timezone. Last active is saved at most every 15 minutes. Staying signed in does not count as a new login. Both need the current `firestore.rules`.
 - New families need an invitation, made on the Admin page. A family's student code also works, so parents and students can join each other. Administrators and people who already have a profile need neither. The database rules enforce this, so publish `firestore.rules` whenever it changes.
 - Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent`, or `?preview=maya`, `jordan` or `avery` for one of the sample students
 - `js/app.js` pages, `calc.js` money and ratings, `lookup.js` school details, `store-firebase.js` database, `store-demo.js` sample data

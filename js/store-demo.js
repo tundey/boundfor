@@ -40,6 +40,8 @@ const db = {
       colleges: [col('c10', 164076, 'Towson University', 'Towson', 'MD', 'planning', '', '', true, costs(12100, 15300, 1200, 3400), 64)], scholarships: [] }]
 };
 const SAMPLE = clone(db.students);
+for (const [u, hours] of [['p1', 20], ['p2', 75], ['s1', 6], ['s3', 200], ['p9', 410], ['a1', 30]]) if (db.users[u]) Object.assign(db.users[u], { lastLogin: new Date(Date.now() - hours * 36e5).toISOString(), lastActive: new Date(Date.now() - hours * 9e5).toISOString() });
+export function seen() { if (user && db.users[user.uid]) db.users[user.uid].lastActive = new Date().toISOString(); }
 const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], avery: ['s3', 'Avery Ellis'], admin: ['a1', 'Casey Morgan'] };
 const gone = new Set();   // people who deleted their account
 let user = null, tell = () => {};
@@ -56,6 +58,7 @@ export async function signIn(as = 'parent') {
   gone.delete(uid);
   const s = db.students.find(s => s.id === as); if (s) s.studentUid = uid;   // Jordan has no sign-in until someone previews as him, so his code can be tried on the sign-up form
   if (as !== 'new') db.users[user.uid] ??= { role: as === 'parent' || as === 'admin' ? as : 'student', name: user.displayName, city: as === 'admin' ? '' : 'Columbia', state: as === 'admin' ? '' : 'MD', email: user.email };
+  if (db.users[uid]) db.users[uid].lastLogin = new Date().toISOString();
   if (as === 'admin' && !db.admins.includes(user.email)) db.admins.push(user.email);
   tell(user);
 }
@@ -74,7 +77,7 @@ export const listInvites = async () => clone(invites).sort((a, b) => b.expires.l
 export async function createInvite({ places, days, note }) { const code = makeCode(); invites.push({ id: code, left: places, places, note, expires: new Date(Date.now() + days * 864e5).toISOString() }); return code; }
 export const deleteInvite = async code => { invites.splice(invites.findIndex(i => i.id === code), 1); };
 export const discard = () => signOut();
-export const saveProfile = async p => { db.users[user.uid] = { ...p, email: user.email }; };
+export const saveProfile = async p => { db.users[user.uid] = { ...p, email: user.email, lastLogin: p.lastLogin || new Date().toISOString() }; };
 export const isAdmin = async () => db.admins.includes(user.email);
 export const listStudents = async () => clone(db.students.filter(s => s.parentUids.includes(user.uid) || s.studentUid === user.uid)).sort((a, b) => a.name.localeCompare(b.name));
 export const listRecords = async () => clone({ people: Object.entries(db.users).map(([id, u]) => ({ id, ...u })), students: db.students });

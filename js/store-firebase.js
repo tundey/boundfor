@@ -13,6 +13,7 @@ if (firebaseConfig.emulator) { A.connectAuthEmulator(auth, 'http://127.0.0.1:909
 const { doc, collection, getDoc, getDocs, query, where, writeBatch, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp } = S;
 const me = () => auth.currentUser;
 const rows = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
+const iso = t => t?.toDate ? t.toDate().toISOString() : typeof t === 'string' ? t : '';   // saved times are UTC
 const strip = ({ id, colleges, scholarships, ...rest }) => JSON.parse(JSON.stringify(rest));
 
 export const demo = false;
@@ -38,7 +39,20 @@ export async function signOut() {   // also removes the saved copy, in case the 
 }
 const offlineOK = (p, fallback) => p.catch(e => { if (e.code === 'unavailable') return fallback; throw e; });
 
-export async function getProfile() { const d = await getDoc(doc(db, 'users', me().uid)); return d.exists() ? { ...d.data(), uid: me().uid } : null; }
+export async function getProfile() {
+  const ref = doc(db, 'users', me().uid), d = await getDoc(ref); if (!d.exists()) return null;
+  // Google records when this person last signed in. A copy goes on their profile, because administrators cannot read Google's.
+  const at = new Date(me().metadata.lastSignInTime || NaN), had = iso(d.data().lastLogin), newer = !isNaN(at) && at.toISOString() > had;
+  if (newer) updateDoc(ref, { lastLogin: at }).catch(e => console.warn('Last login was not saved', e));   // never holds up opening the app
+  return { ...d.data(), uid: me().uid, lastLogin: newer ? at.toISOString() : had, lastActive: iso(d.data().lastActive) };
+}
+// Notes that this person is using the app, at most once every 15 minutes. The time comes from Google's clock, in UTC.
+let seenAt = 0, seenWho = '';
+export function seen() {
+  const uid = me()?.uid; if (!uid || (uid === seenWho && Date.now() - seenAt < 15 * 6e4)) return;
+  seenAt = Date.now(); seenWho = uid;
+  updateDoc(doc(db, 'users', uid), { lastActive: serverTimestamp() }).catch(e => console.warn('Last active was not saved', e));
+}
 // What a sign-up code is for: 'student' (a family already here) or 'invite' (a new family).
 export async function checkCode(raw) {
   const code = cleanCode(raw); if (code.length !== 8) return { error: 'A code has eight letters and numbers.' };
@@ -81,7 +95,7 @@ export async function listStudents() {
 }
 
 // Administrators only: every student and account, without the colleges, and one full record at a time.
-export async function listRecords() { const [people, students] = await Promise.all(['users', 'students'].map(async k => rows(await getDocs(collection(db, k))))); return { people, students }; }
+export async function listRecords() { const [people, students] = await Promise.all(['users', 'students'].map(async k => rows(await getDocs(collection(db, k))))); people.forEach(p => { p.lastLogin = iso(p.lastLogin); p.lastActive = iso(p.lastActive); }); return { people, students }; }
 export async function getStudent(id) {
   const d = await getDoc(doc(db, 'students', id)); if (!d.exists()) return null;
   const s = { ...d.data(), id }; [s.colleges, s.scholarships] = (await Promise.all(['colleges', 'scholarships'].map(k => getDocs(collection(db, 'students', id, k))))).map(rows); return s;
@@ -196,7 +210,7 @@ export async function exportAll() {
 export async function importAll(data) {
   const ops = [];
   if (data.settings) ops.push([doc(db, 'config', 'app'), data.settings]);
-  for (const u of data.users || []) ops.push([doc(db, 'users', u.id), strip(u)]);
+  for (const u of data.users || []) ops.push([doc(db, 'users', u.id), { ...strip(u), ...Object.fromEntries(['lastLogin', 'lastActive'].filter(k => u[k]).map(k => [k, new Date(u[k])])) }]);
   for (const s of data.students) {
     ops.push([doc(db, 'students', s.id), strip(s)], [doc(db, 'codes', s.code), { studentId: s.id }]);
     for (const k of ['colleges', 'scholarships']) for (const x of s[k] || []) ops.push([doc(db, 'students', s.id, k, x.id), strip(x)]);
