@@ -10,6 +10,13 @@ export const isOpenOffer = c => c.status === 'offered' || c.status === 'accepted
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 export const COST_KEYS = ['tuition', 'housing', 'dining', 'books', 'other'];
 export const totalCost = c => COST_KEYS.reduce((t, k) => t + num(c.costs?.[k]), 0);
+// Which tuition rate a college's costs use: 'in', 'out', 'same' (private) or '' when unknown.
+export const RATES = { in: 'In-state tuition', out: 'Out-of-state tuition', same: 'Same tuition for all states' };
+export function tuitionRate(c, homeState) {
+  if (c.rate) return c.rate;
+  if (c.isPublic === true) return c.state && homeState ? (c.state === homeState ? 'in' : 'out') : '';
+  return c.isPublic === false ? 'same' : '';
+}
 export const hasCosts = c => totalCost(c) > 0;
 
 export const awardYears = s => [0, 1, 2, 3].map(i => num(s.years?.[i]));
@@ -100,6 +107,38 @@ export function program(school, sport, side, counts, override = {}) {
   if (has && score == null) detail = sport === 'soccer' ? 'No national ranking loaded for this team' : 'Outside the national team rankings';
   if (manual) { score = Number(forced); detail = 'Rating entered by your family'; if (!has) status = 'Entered by hand'; }
   return { status, has, score, tier: tier(score), detail };
+}
+
+/* ---------- sprint marks ---------- */
+// A track team's fastest times last season. Colleges run the 60m indoors and rarely the 55m.
+export const SPRINTS = [['i55', 'Indoor 55m', 5.8, 11], ['i60', 'Indoor 60m', 6.2, 12], ['i200', 'Indoor 200m', 19, 40], ['o100', 'Outdoor 100m', 9.5, 18], ['o200', 'Outdoor 200m', 19, 40]];
+export function readMark(key, value) {
+  const v = String(value ?? '').trim(); if (!v) return null;
+  const [, name, low, high] = SPRINTS.find(s => s[0] === key), n = Number(v);
+  if (!/^\d{1,2}(\.\d{1,3})?$/.test(v) || n < low || n > high) throw new Error(`${name}: enter seconds such as ${key.endsWith('200') ? '21.45' : key === 'o100' ? '10.62' : '6.89'}.`);
+  return n;
+}
+// A family's own entries win over marks an administrator loaded for the school.
+export function sprintMarks(college, school, side) {
+  const own = college.sprints?.[side], has = o => o && SPRINTS.some(([k]) => o[k]);
+  return has(own) ? { ...own, by: 'family' } : has(school?.r?.sp?.[side]) ? { season: '', ...school.r.sp[side], by: 'admin' } : null;
+}
+
+/* ---------- majors ---------- */
+// U.S. News ranks six undergraduate areas. A major maps to the area that covers it.
+export const AREAS = { biz: 'business', cs: 'computer science', eco: 'economics', eng: 'engineering', nur: 'nursing', psy: 'psychology' };
+export function majorArea(code = '') {
+  if (code === '4506') return 'eco'; if (code === '5138') return 'nur';
+  return { 11: 'cs', 14: 'eng', 42: 'psy', 52: 'biz' }[code.slice(0, 2)] || null;
+}
+// What is known about one major at one college. programs is the saved list of bachelor's
+// degrees: c code, t title, n graduates a year, p typical pay, y years after graduating, d debt.
+export function majorAt(code, programs, school) {
+  const area = majorArea(code), rank = area && school?.r?.mj?.[area] || null;
+  const looked = Array.isArray(programs) && programs.length > 0;
+  const own = looked ? programs.find(p => p.c === code) || null : null;
+  const related = looked && !own ? programs.filter(p => p.c.slice(0, 2) === code.slice(0, 2)).sort((a, b) => (b.n || 0) - (a.n || 0)).slice(0, 3) : [];
+  return { looked, own, related, area, rank };
 }
 
 /* ---------- codes and csv ---------- */

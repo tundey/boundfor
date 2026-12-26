@@ -1,8 +1,23 @@
 import { firebaseConfig } from './config.js';
 import * as K from './calc.js';
 import * as L from './lookup.js';
-const store = await (firebaseConfig ? import('./store-firebase.js') : import('./store-demo.js')).catch(e => {
+import { COMMON, OTHER, majorName, hasMajor } from './majors.js';
+import * as I from './install.js';
+// The .web.app address moves to .firebaseapp.com, where Google sign-in also works inside an installed app.
+if (firebaseConfig && location.host === firebaseConfig.projectId + '.web.app' && firebaseConfig.authDomain === firebaseConfig.projectId + '.firebaseapp.com') {
+  location.replace('https://' + firebaseConfig.authDomain + location.pathname + location.hash); await new Promise(() => {});
+}
+if (firebaseConfig) I.startWorker();
+const source = await (firebaseConfig ? import('./store-firebase.js') : import('./store-demo.js')).catch(e => {
   document.getElementById('page').innerHTML = '<p class="loading">BoundFor could not reach Firebase. Check your connection and reload the page.</p>'; throw e; });
+// Changes need a connection. Without this check a save would wait silently until one returned.
+const CHANGES = /^(save|create|update|delete|link|claim|unlink|newCode|add|remove|import)/;
+const store = Object.fromEntries(Object.entries(source).map(([k, f]) => [k, source.demo || !CHANGES.test(k) ? f : async (...a) => {
+  if (!navigator.onLine) throw new Error('You are offline. Reconnect to save this.');
+  if (k === 'importAll') return f(...a);
+  let t; const slow = new Promise((_, no) => t = setTimeout(() => no(new Error('Your connection is slow. This will finish saving once it recovers.')), 15000));
+  try { return await Promise.race([f(...a), slow]); } finally { clearTimeout(t); }
+}]));
 
 const $ = (s, r = document) => r.querySelector(s), page = $('#page'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -64,15 +79,32 @@ async function reload(msg) { students = await store.listStudents(); await route(
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
   const links = [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['profile', 'Profile'], ...(admin ? [['admin', 'Admin']] : [])];
-  nav.innerHTML = `${store.demo ? '<div class="preview">Preview with a made-up family and sample costs and awards. Changes disappear when you reload.</div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
+  nav.innerHTML = `${store.demo ? '<div class="preview">Preview with a made-up family and sample costs, awards, major figures and sprint times. Changes disappear when you reload.</div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true"><span>${esc(me.name)}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><button class="out">Log out</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true"><span>${esc(me.name)}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">Log out</button></div></div></div>`;
   const b = $('.menu>button', nav), m = $('.menu div', nav);
   b.onclick = () => { m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden); };
+  if ($('.inst', nav)) $('.inst', nav).onclick = () => { m.hidden = true; installApp(); };
   $('.out', nav).onclick = async () => { await store.signOut(); };
 }
 addEventListener('click', e => { const m = $('.menu div'); if (m && !m.hidden && !e.target.closest('.menu')) m.hidden = true; });
 addEventListener('keydown', e => { const m = $('.menu div'); if (e.key === 'Escape' && m) m.hidden = true; });
+
+async function installApp() {
+  const steps = await I.install(); if (!steps) return;
+  const d = form({ title: 'Install BoundFor', save: '', body: `<p>${store.demo ? 'The live app can be installed like this. This preview cannot.' : 'BoundFor opens from its own icon, like any other app.'}</p><ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` });
+  $('.cancel', d).textContent = 'Done';
+}
+addEventListener('appinstalled', () => { toast('BoundFor is installed'); drawNav((location.hash.slice(1) || 'dashboard').split('-')[0]); });
+const showOffline = () => { $('#offline').hidden = navigator.onLine || store.demo; };
+addEventListener('online', showOffline); addEventListener('offline', showOffline); showOffline();
+// An installed app can stay open for days, so get the family's latest changes when it comes back into view.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (store.demo || !me || !navigator.onLine || Date.now() - hiddenAt < 60000 || $('dialog') || /^#(profile|admin)/.test(location.hash)) return;
+  try { await reload(); } catch (e) { console.warn(e); }
+});
 
 let last;
 async function route() {
@@ -97,13 +129,17 @@ function login() {
   nav.innerHTML = ''; last = null;
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.700 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-8-6.200a24 24 0 000 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
   page.innerHTML = `<div class="door"><div class="in"><img src="img/logo.svg" alt="BoundFor"><h1>Every offer, every cost, one decision</h1><p>Track applications and scholarships, see what is left to pay at each college, and decide together.</p>
-  ${store.demo ? `<div class="actions"><button class="go" data-as="parent">Preview as a parent</button><button data-as="student">Preview as a student</button><button data-as="new" class="text">Preview first sign-in</button></div><p class="small muted">This preview uses a made-up family. The real app shows one “Sign in with Google” button here.</p>` : `<button class="google">${G}Sign in with Google</button><p class="small muted">Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.</p>`}<p class="err" role="alert"></p></div>
+  ${store.demo ? `<div class="actions"><button class="go" data-as="parent">Preview as a parent</button><button data-as="student">Preview as a student</button><button data-as="new" class="text">Preview first sign-in</button></div><p class="small muted">This preview uses a made-up family. The real app shows one “Sign in with Google” button here.</p>` : `<button class="google">${G}Sign in with Google</button><p class="small muted">Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.</p>`}<p class="err" role="alert"></p>${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
   <div class="art"><svg viewBox="0 0 600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="draw" pathLength="1" d="M-20 780C120 560 300 480 452 210" fill="none" stroke="#ff6b4a" stroke-width="54"/>${[[128, 603], [239, 495], [343, 380]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="17" fill="${i > 0 ? '#fff' : '#262650'}" stroke="#fff" stroke-width="7"/>`).join('')}<path d="${starPath(486, 146, 92)}" fill="#ff6b4a"/></svg></div></div>`;
+  if ($('.inst', page)) $('.inst', page).onclick = installApp;
+  store.redirectError?.().then(e => { const box = $('.door .err'); if (e && box) box.textContent = problem(e); });
   page.querySelectorAll('.google,[data-as]').forEach(b => b.onclick = async () => { try { await store.signIn(b.dataset.as); } catch (e) { console.error(e); $('.err', page).textContent = problem(e); } });
 }
 
 const sideField = v => `<label>Show ratings for<select name="side" required>${opt('', 'Choose', v || '')}${opt('w', "Women's soccer and track", v)}${opt('m', "Men's soccer and track", v)}</select></label>`;
 const personFields = p => `<label>Name<input name="name" required maxlength="80" autocomplete="name" value="${esc(p.name)}"></label><label>City<input name="city" required maxlength="60" value="${esc(p.city)}"></label><label>State<select name="state" required>${stateOptions(p.state)}</select></label>`;
+const majorField = (v, must = true) => { const o = l => l.map(([c, n]) => opt(c, esc(n), v)).join(''); return `<label>Intended major<select name="major"${must ? ' required' : ''}>${opt('', 'Choose', v || '')}${opt('undecided', 'Undecided', v)}<optgroup label="Common majors">${o(COMMON)}</optgroup><optgroup label="All other fields">${o(OTHER)}</optgroup></select></label>`; };
+const majorText = s => s.major === 'undecided' ? 'undecided major' : majorName(s.major);
 const yearField = v => `<label>High school graduation year<input name="gradYear" inputmode="numeric" pattern="20[0-9]{2}" value="${esc(v)}" title="Four digits, such as 2027"></label>`;
 
 function welcome() {
@@ -112,9 +148,9 @@ function welcome() {
   page.innerHTML = `<div class="wrap"><section><h1>Set up your account</h1></section><section><form id="setup" class="fields" novalidate>
   <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label></div></fieldset>
   ${personFields(me || { name: user.displayName || '' })}<label>Email<input value="${esc(user.email)}" readonly></label>
-  <div class="wide fields" id="stu" hidden>${sideField()}${yearField('')}<label class="wide">Student code <small>Only if a parent already created your account. It brings in everything they entered.</small><input name="code" autocomplete="off" placeholder="ABCD-2345"></label></div>
+  <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}<label class="wide">Student code <small>Only if a parent already created your account. It brings in everything they entered.</small><input name="code" autocomplete="off" placeholder="ABCD-2345"></label></div>
   <p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Create account</button></div></form></section></div>`;
-  const f = $('#setup'), stu = $('#stu'), sync = () => { stu.hidden = f.role.value !== 'student'; f.side.required = f.role.value === 'student' && !f.code.value; };
+  const f = $('#setup'), stu = $('#stu'), sync = () => { stu.hidden = f.role.value !== 'student'; f.side.required = f.major.required = f.role.value === 'student' && !f.code.value; };
   f.onchange = f.oninput = sync; sync();
   f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f); err.textContent = '';
     if (!f.role.value) { err.textContent = 'Choose parent or student.'; return; }
@@ -123,7 +159,7 @@ function welcome() {
     try {
       const p = { role: v.role, name: v.name.trim(), city: v.city.trim(), state: v.state };
       await store.saveProfile(p);
-      if (v.role === 'student') v.code.trim() ? await store.claimByCode(v.code) : await store.createStudent({ ...p, email: user.email, side: v.side, gradYear: v.gradYear }, true);
+      if (v.role === 'student') v.code.trim() ? await store.claimByCode(v.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
       me = await store.getProfile(); students = await store.listStudents(); go('dashboard');
     } catch (x) { console.error(x); err.textContent = problem(x); b.disabled = false; } };
 }
@@ -145,7 +181,7 @@ function parentPage() {
   <p>${students.length ? `${plural(students.length, 'student')}, ${plural(students.reduce((t, s) => t + s.colleges.length, 0), 'application')} and ${plural(students.reduce((t, s) => t + s.colleges.filter(K.hasOffer).length, 0), 'offer')} so far.` : 'Create an account for your student, or link to one that already exists.'}</p>
   <div class="actions"><button class="go" id="new">Create a student</button><button id="link">Link with a code</button></div></div></div>
   <div class="wrap">${students.map(s => { const list = order(s.colleges.filter(K.isOpenOffer), s);
-    return `<section><div class="head"><div><h2>${esc(headline(s))}</h2><p class="muted">${esc(s.name)}, ${esc(place(s))}${s.gradYear ? ', class of ' + esc(s.gradYear) : ''}</p></div><a class="btn" href="#student-${esc(s.id)}">Open ${esc(first(s))}’s dashboard</a></div>
+    return `<section><div class="head"><div><h2>${esc(headline(s))}</h2><p class="muted">${esc(s.name)}, ${esc(place(s))}${s.gradYear ? ', class of ' + esc(s.gradYear) : ''}${majorText(s) ? ', ' + esc(majorText(s)) : ''}</p></div><a class="btn" href="#student-${esc(s.id)}">Open ${esc(first(s))}’s dashboard</a></div>
     ${factsOf(s)}<div style="height:16px"></div>${list.length ? `<ul class="rows">${list.map(c => collegeRow(s, c)).join('')}</ul>` : `<p class="muted">No offers yet. Offers show here with what is left to pay.</p>`}
     <p class="small muted" style="margin-top:12px">Student code <b>${K.showCode(s.code)}</b>. Another parent can use it to link to ${esc(first(s))}.</p></section>`; }).join('')}${students.some(s => s.colleges.length) ? `<section>${KEY}</section>` : ''}</div>`;
   $('#new').onclick = () => studentForm(); $('#link').onclick = linkForm;
@@ -156,13 +192,13 @@ function collegeRow(s, c) {
   const b = K.yearBreakdown(c, s.scholarships), known = K.hasCosts(c);
   return `<li class="row"><div><h3><a href="#college-${esc(c.id)}">${esc(c.name)}</a></h3><span class="muted small">${esc(place(c))}</span></div>
   <div class="when">${chip(c)}<div class="muted small">${c.dateOffered && K.hasOffer(c) ? 'Offered ' + day(c.dateOffered) : c.dateApplied ? 'Applied ' + day(c.dateApplied) : ''}</div></div>
-  <div class="cost">${known ? bar(b) + `<span class="small muted">${money(b.cost)} freshman year, ${money(b.awards)} covered</span>` : '<span class="small muted">No costs entered yet</span>'}</div>
+  <div class="cost">${known ? bar(b) + `<span class="small muted">${money(b.cost)} freshman year${{ in: ' in-state', out: ' out-of-state' }[K.tuitionRate(c, s.state)] || ''}, ${money(b.awards)} covered</span>` : '<span class="small muted">No costs entered yet</span>'}</div>
   <div class="left">${known ? `<b>${money(b.left)}</b><span class="small muted">left to pay</span>` : `<a href="#college-${esc(c.id)}">Add costs</a>`}</div></li>`;
 }
 
 function studentPage(s) {
   const ext = s.scholarships.filter(x => x.source === 'external');
-  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1>${factsOf(s)}
+  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${factsOf(s)}
   <div class="actions"><button class="go" id="add">Add a college</button><button id="award">Add a scholarship</button></div></div></div>
   <div class="wrap"><section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
   ${s.colleges.length ? `<ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>
@@ -171,6 +207,7 @@ function studentPage(s) {
   <div class="actions"><button id="copy">Copy code</button><button id="fresh" class="text">Replace code</button></div>
   <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span><button class="text" data-drop="${esc(u)}">Remove</button></li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
   ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div></div></section></div>`;
+  $('#major').onclick = () => form({ title: 'Intended major', body: majorField(s.major) + '<p class="small muted">College pages and Compare show what is published for this major.</p>', onSave: async v => { await store.updateStudent(s.id, { ...s, major: v.major }); await reload('Major saved'); } });
   $('#add').onclick = () => collegeForm(s); $('#award').onclick = () => awardForm(s); wireAwards(s);
   if ($('#edit')) $('#edit').onclick = () => studentForm(s);
   $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(K.showCode(s.code)); toast('Code copied'); } catch { toast('Your code is ' + K.showCode(s.code)); } };
@@ -180,7 +217,7 @@ function studentPage(s) {
 
 function studentForm(s) {
   form({ title: s ? `Edit ${s.name}` : 'Create a student', save: s ? 'Save changes' : 'Create student',
-    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" value="${esc(s?.email)}"></label>${sideField(s?.side)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
+    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
     onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); },
     danger: s && 'Delete student', onDanger: () => { form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
       onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); go('dashboard'); await reload('Student deleted'); } }); } });
@@ -210,8 +247,8 @@ function collegeForm(s) {
       f.q.focus();
     } });
 }
-const fromLookup = (d, instate) => ({ schoolId: d.schoolId, name: d.name, city: d.city, state: d.state, isPublic: !!d.isPublic, combined: true, academicScore: d.academicScore ?? null,
-  measures: d.measures || null, usNews: d.usNews || null, usNewsList: d.usNewsList || '', usNewsSource: d.usNewsSource || '',
+const fromLookup = (d, instate) => ({ schoolId: d.schoolId, name: d.name, city: d.city, state: d.state, isPublic: d.isPublic ?? null, rate: d.isPublic == null ? '' : !d.isPublic ? 'same' : instate ? 'in' : 'out', tuitionIn: d.tuitionIn ?? null, tuitionOut: d.tuitionOut ?? null, combined: true, academicScore: d.academicScore ?? null,
+  measures: d.measures || null, programs: d.programs || null, usNews: d.usNews || null, usNewsList: d.usNewsList || '', usNewsSource: d.usNewsSource || '',
   costs: { tuition: (instate ? d.tuitionIn : d.tuitionOut ?? d.tuitionIn) || 0, housing: d.room || 0, dining: 0, books: d.books || 0, other: d.other || 0 }, costSource: d.tuitionIn != null ? 'College Scorecard' : '' });
 
 function collegeEdit(s, c, notes = [], found) {
@@ -220,19 +257,19 @@ function collegeEdit(s, c, notes = [], found) {
     body: `${notes.length ? `<p class="note">${notes.map(esc).join(' ')}</p>` : ''}<div class="fields"><label class="wide">College<input name="name" required maxlength="120" value="${esc(c.name)}"></label>
     <label>City<input name="city" maxlength="60" value="${esc(c.city)}"></label><label>State<select name="state">${stateOptions(c.state)}</select></label>
     <label>Status<select name="status">${Object.entries(K.STATUS).map(([v, t]) => opt(v, t, c.status)).join('')}</select></label><label>Date applied<input type="date" name="dateApplied" value="${esc(c.dateApplied)}"></label><label id="od">Date offered<input type="date" name="dateOffered" value="${esc(c.dateOffered)}"></label></div>
-    <div><h3>Freshman year costs</h3><p class="small muted">${c.costSource ? `Published costs from ${esc(c.costSource)}, usually a year or two behind. ${c.isPublic ? (found && s.state === c.state ? 'In-state tuition was used.' : s.state === c.state ? '' : 'Out-of-state tuition was used.') : ''} Replace them with the figures in the award letter.` : 'Use the figures in the award letter or on the school website.'}</p></div>
-    <div class="fields">${moneyField('tuition', 'Tuition and fees', k.tuition)}${moneyField('housing', '<span id="hl">Housing and dining</span>', k.housing)}<div id="din">${moneyField('dining', 'Dining', k.dining)}</div>${moneyField('books', 'Books and supplies', k.books)}${moneyField('other', 'Travel and personal', k.other)}
+    <div><h3>Freshman year costs</h3><p class="small muted">${c.costSource ? `Published costs from ${esc(c.costSource)}, usually a year or two behind. Replace them with the figures in the award letter.` : 'Use the figures in the award letter or on the school website.'}</p></div>
+    <div class="fields"><label>Tuition rate<select name="rate">${opt('', 'Not sure', K.tuitionRate(c, s.state))}${Object.entries(K.RATES).map(([v, t]) => opt(v, t, K.tuitionRate(c, s.state))).join('')}</select></label>${moneyField('tuition', 'Tuition and fees', k.tuition)}${moneyField('housing', '<span id="hl">Housing and dining</span>', k.housing)}<div id="din">${moneyField('dining', 'Dining', k.dining)}</div>${moneyField('books', 'Books and supplies', k.books)}${moneyField('other', 'Travel and personal', k.other)}
     <label class="check wide"><input type="checkbox" name="split"${c.combined === false ? ' checked' : ''}>Enter housing and dining separately</label></div>
     <details><summary><b>Ratings</b> <span class="small muted">filled in for you, change only if you disagree</span></summary><div class="fields" style="margin-top:14px"><label>Academic rating, 0 to 100<input type="number" min="0" max="100" name="academicScore" value="${c.academicScore ?? ''}"></label><label>U.S. News rank<input type="number" min="1" max="999" name="usNews" value="${c.usNews ?? ''}"></label>
     <label>Soccer rating, 0 to 100 <small>Leave blank to use last season</small><input type="number" min="0" max="100" name="soccerScore" value="${o.soccerScore ?? ''}"></label><label>Track rating, 0 to 100 <small>Leave blank to use last season</small><input type="number" min="0" max="100" name="trackScore" value="${o.trackScore ?? ''}"></label></div></details>`,
-    ready: f => { const sync = () => { $('#din', f).hidden = !f.split.checked; $('#hl', f).textContent = f.split.checked ? 'Housing' : 'Housing and dining'; const off = ['offered', 'accepted', 'declined'].includes(f.status.value); $('#od', f).hidden = !off; if (off && !f.dateOffered.value && f.status.value !== c.status) f.dateOffered.value = today(); }; f.onchange = e => { if (e.target.name === 'split' && !f.split.checked && f.dining.value) { f.housing.value = (+f.housing.value || 0) + (+f.dining.value); f.dining.value = ''; } sync(); }; sync(); },
+    ready: f => { const sync = () => { $('#din', f).hidden = !f.split.checked; $('#hl', f).textContent = f.split.checked ? 'Housing' : 'Housing and dining'; const off = ['offered', 'accepted', 'declined'].includes(f.status.value); $('#od', f).hidden = !off; if (off && !f.dateOffered.value && f.status.value !== c.status) f.dateOffered.value = today(); }; f.onchange = e => { const pub = { in: c.tuitionIn, out: c.tuitionOut }[f.rate.value]; if (e.target.name === 'rate' && pub) f.tuition.value = Math.round(pub); if (e.target.name === 'split' && !f.split.checked && f.dining.value) { f.housing.value = (+f.housing.value || 0) + (+f.dining.value); f.dining.value = ''; } sync(); }; sync(); },
     onSave: async v => {
       const split = !!v.split, n = x => x === '' || x == null ? null : Number(x), costs = Object.fromEntries(NUMS.map(x => [x, n(v[x]) || 0]));
       if (!split) costs.dining = 0;
-      const next = { ...c, name: v.name.trim(), city: v.city.trim(), state: v.state, status: v.status, dateApplied: v.dateApplied, dateOffered: ['offered', 'accepted', 'declined'].includes(v.status) ? v.dateOffered : '', costs, combined: !split,
+      const next = { ...c, name: v.name.trim(), city: v.city.trim(), state: v.state, status: v.status, dateApplied: v.dateApplied, dateOffered: ['offered', 'accepted', 'declined'].includes(v.status) ? v.dateOffered : '', costs, rate: v.rate, combined: !split,
         academicScore: n(v.academicScore), usNews: n(v.usNews), override: { soccerScore: n(v.soccerScore), trackScore: n(v.trackScore) } };
       if (next.usNews !== (c.usNews ?? null)) { next.usNewsSource = 'entered by your family'; }
-      if (c.costSource && NUMS.some(x => costs[x] !== Math.round(k[x] || 0))) next.costSource = '';
+      if (c.costSource && NUMS.some(x => costs[x] !== Math.round((x === 'tuition' && { in: c.tuitionIn, out: c.tuitionOut }[v.rate]) || k[x] || 0))) next.costSource = '';
       const [id] = await saveWithOneYes(s, next); await reload(c.id ? 'Changes saved' : 'College added'); if (!c.id) go('college-' + id);
     },
     danger: c.id && 'Delete college', onDanger: () => { ask(`Delete ${esc(c.name)}?`, 'This also removes the scholarships from this college. It cannot be undone.', 'Delete college', async () => { await store.deleteCollege(s, c.id); go(isStudent() ? 'dashboard' : 'student-' + s.id); await reload('College deleted'); }); } });
@@ -242,6 +279,38 @@ const saveWithOneYes = (s, c) => store.saveColleges(s.id, [c, ...(c.status === '
 
 const rating = (name, val, tier, score, detail) => `<div class="rate"><div class="top"><h3>${name}</h3><span class="val">${esc(tier || val)}</span></div>${score != null ? `<div class="meter" role="img" aria-label="${score} out of 100"><i style="width:${score}%"></i></div>` : ''}<p class="small muted">${detail}</p></div>`;
 const prog = (s, c, sport) => K.program(c.schoolId ? L.school(c.schoolId) : null, sport, s.side, L.teams(), c.override || {});
+// Published facts about the student's major at one college.
+const majorInfo = (s, c) => hasMajor(s) ? K.majorAt(s.major, c.programs, c.schoolId && L.school(c.schoolId)) : null;
+const majorRank = m => m.rank ? `No. ${m.rank} in ${K.AREAS[m.area]}, U.S. News 2027` : '';
+const majorWord = m => m.rank ? 'No. ' + m.rank : m.own ? 'Offered' : m.looked ? 'Not listed' : 'No data yet';
+const payText = p => p?.p ? `Typical pay ${p.y} year${p.y === 1 ? '' : 's'} after finishing: ${money(p.p)}` : 'Pay not reported';
+function majorLines(m) {
+  const out = [majorRank(m)];
+  if (m.own) out.push(m.own.n != null ? `${m.own.n.toLocaleString('en-US')} bachelor’s degrees a year` : 'Offers this bachelor’s degree', payText(m.own), m.own.d ? `Typical federal debt ${money(m.own.d)}` : '');
+  else if (m.looked) out.push('No bachelor’s degree in this field is reported', m.related.length ? 'Closest: ' + m.related.map(r => majorName(r.c) || r.t).join('; ') : '');
+  return out.filter(Boolean).map(esc).join('. ') + (out.some(Boolean) ? '.' : '');
+}
+function majorBlock(s, c) {
+  const m = majorInfo(s, c);
+  if (!m) return `<div class="rate"><h3>Major</h3><p class="small muted">${s.major === 'undecided' ? `${esc(first(s))} is undecided. Choose a major on the dashboard to see rankings and graduate pay for it here.` : 'Choose a major on the dashboard to see rankings and graduate pay for it here.'}</p></div>`;
+  return `<div class="rate"><div class="top"><h3>${esc(majorName(s.major))}</h3><span class="val">${majorWord(m)}</span></div><p class="small muted">${majorLines(m)}</p>${!m.looked && c.schoolId ? '<div><button id="progs">Look up this major</button></div>' : !m.looked ? '<p class="small muted">Major data needs a college picked from search, not entered by hand.</p>' : ''}</div>`;
+}
+// Top sprint times show for every track team, ranked or not.
+const marksFor = (s, c) => !s.side ? null : K.sprintMarks(c, c.schoolId && L.school(c.schoolId), s.side);
+const TFRRS = { 'NCAA Division I': 'https://www.tfrrs.org/leagues/49.html', 'NCAA Division II': 'https://www.tfrrs.org/leagues/50.html' };
+function marksBlock(s, c, tr) {
+  const m = marksFor(s, c); if (!m && tr.has === false) return '';
+  const who = s.side === 'm' ? 'men’s' : 'women’s';
+  return `<div class="rate marks"><h3>Top ${who} sprint times${m?.season ? ', ' + esc(m.season) + ' season' : ''}</h3>${m ? `<dl>${K.SPRINTS.filter(([k]) => m[k]).map(([k, n]) => `<div><dt>${n}</dt><dd>${m[k].toFixed(2)}</dd></div>`).join('')}</dl><p class="small muted">${m.by === 'family' ? 'Entered by your family.' : 'Loaded by an administrator.'}</p>` : '<p class="small muted">Add the team’s best times from last season to judge the sprint group.</p>'}<div><button id="marks">${m?.by === 'family' ? 'Edit times' : m ? 'Replace times' : 'Add sprint times'}</button></div></div>`;
+}
+function marksForm(s, c) {
+  const m = c.sprints?.[s.side] || {}, who = s.side === 'm' ? 'men’s' : 'women’s', url = TFRRS[c.schoolId && L.school(c.schoolId)?.d] || 'https://www.tfrrs.org/';
+  form({ title: `Top ${who} sprint times`, body: `<p>Find ${esc(c.name)} on <a href="${url}" target="_blank" rel="noopener">TFRRS</a>, open the ${who} track and field page, and copy the fastest time in each event for last season. Leave blank any event the team did not run. Most colleges run the 60m indoors, not the 55m.</p>
+    <div class="fields"><label>Season<input name="season" inputmode="numeric" pattern="20[0-9]{2}" value="${esc(m.season || String(new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0)))}" title="Four digits, such as 2026"></label>${K.SPRINTS.map(([k, n]) => `<label>${n}, seconds<input name="${k}" inputmode="decimal" autocomplete="off" value="${m[k] ? m[k].toFixed(2) : ''}"></label>`).join('')}</div>`, save: 'Save times',
+    onSave: async v => { const next = { season: v.season }; for (const [k] of K.SPRINTS) { const t = K.readMark(k, v[k]); if (t) next[k] = t; } if (Object.keys(next).length < 2) throw new Error('Enter at least one time.');
+      await store.saveColleges(s.id, [{ ...c, sprints: { ...c.sprints, [s.side]: next } }]); await reload('Sprint times saved'); },
+    danger: Object.keys(m).length ? 'Delete times' : '', onDanger: async () => { const { [s.side]: _, ...rest } = c.sprints; await store.saveColleges(s.id, [{ ...c, sprints: rest }]); await reload('Sprint times deleted'); } });
+}
 const rankText = c => c.usNews ? `No. ${c.usNews}${c.usNewsList ? ' among ' + esc(c.usNewsList) : ''}, U.S. News${c.usNewsSource === 'U.S. News 2027' ? ' 2027' : c.usNewsSource ? ` (${esc(c.usNewsSource)})` : ''}` : '';
 
 function collegePage(s, c) {
@@ -252,14 +321,16 @@ function collegePage(s, c) {
   const m = c.measures || {}, pct = v => Math.round(v * 100) + '%';
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt([c])}<a class="back" href="#${isStudent() ? 'dashboard' : 'student-' + esc(s.id)}">${esc(first(s))}’s colleges</a><h1>${esc(c.name)}</h1><p>${esc(place(c))}</p><div class="actions">${chip(c)}${c.dateOffered && K.hasOffer(c) ? `<span>Offered ${day(c.dateOffered)}</span>` : c.dateApplied ? `<span>Applied ${day(c.dateApplied)}</span>` : ''}</div>
   <div class="actions">${c.status === 'offered' ? `<button class="go" data-to="accepted">Accept this offer</button><button data-to="declined">Turn it down</button>` : ['applied', 'waitlisted'].includes(c.status) ? '<button class="go" id="offer">Record an offer</button>' : c.status === 'accepted' ? '<button data-to="offered">Undo acceptance</button>' : ''}<button id="edit">Edit college</button></div></div></div>
-  <div class="wrap"><section><div class="cols"><div><div class="head"><h2>Freshman year</h2>${known ? KEY : ''}</div>${known ? `${bar(b)}<table style="margin-top:14px"><tbody>${line('Tuition and fees', k.tuition)}${line(c.combined === false ? 'Housing' : 'Housing and dining', k.housing)}${line('Dining', k.dining)}${line('Books and supplies', k.books)}${line('Travel and personal', k.other)}
+  <div class="wrap"><section><div class="cols"><div><div class="head"><h2>Freshman year</h2>${known ? KEY : ''}</div>${known ? `${bar(b)}<table style="margin-top:14px"><tbody>${line(`Tuition and fees<br><span class="small muted">${K.RATES[K.tuitionRate(c, s.state)] || 'In-state or out-of-state not set'}</span>`, k.tuition)}${line(c.combined === false ? 'Housing' : 'Housing and dining', k.housing)}${line('Dining', k.dining)}${line('Books and supplies', k.books)}${line('Travel and personal', k.other)}
   <tr class="sum"><td>Total cost of attendance</td><td>${money(b.cost)}</td></tr>${off('merit', 'Merit scholarships from the school', b.merit)}${off('athletic', 'Athletic scholarships from the school', b.athletic)}${off('external', 'External scholarships', b.external)}
   <tr class="sum"><td>Left to pay</td><td class="big">${money(b.left)}</td></tr></tbody></table>${b.extra ? `<p class="note" style="margin-top:12px">Scholarships are ${money(b.extra)} more than the cost. Ask the school how it handles the difference.</p>` : ''}<p class="small muted" style="margin-top:10px">${c.costSource ? `Published costs from ${esc(c.costSource)}. The award letter will have exact figures.` : 'Costs entered by your family.'}</p>` : '<div class="empty"><h3>No costs yet</h3><p>Add tuition, housing and dining to see what is left to pay.</p><button class="go" id="addcost">Add costs</button></div>'}</div>
-  <div><h2 style="margin-bottom:18px">School ratings</h2>${rating('Academics', 'Not rated', K.academicTier(c.academicScore), c.academicScore, [c.academicScore != null && `${c.academicScore} out of 100`, rankText(c), m.grad != null && `${pct(m.grad)} graduate`, m.admit != null && `${pct(m.admit)} admitted`].filter(Boolean).join('. ') || 'Add a rating with Edit college')}
-  ${rating(`${who} soccer`, soc.has ? 'Not ranked' : 'None', soc.tier, soc.score, sport(soc))}${rating(`${who} track and field`, tr.has ? 'Not ranked' : 'None', tr.tier, tr.score, sport(tr))}</div></div></section>
+  <div><h2 style="margin-bottom:18px">School ratings</h2>${rating('Academics', 'Not rated', K.academicTier(c.academicScore), c.academicScore, [c.academicScore != null && `${c.academicScore} out of 100`, rankText(c), m.grad != null && `${pct(m.grad)} graduate`, m.admit != null && `${pct(m.admit)} admitted`].filter(Boolean).join('. ') || 'Add a rating with Edit college')}${majorBlock(s, c)}
+  ${rating(`${who} soccer`, soc.has ? 'Not ranked' : 'None', soc.tier, soc.score, sport(soc))}${rating(`${who} track and field`, tr.has ? 'Not ranked' : 'None', tr.tier, tr.score, sport(tr))}${marksBlock(s, c, tr)}</div></div></section>
   <section><div class="head"><h2>Scholarships at ${esc(c.name)}</h2><div class="actions"><button id="award">Add a scholarship</button></div></div>${a.school.length ? awardTable(a.school) : '<p class="muted">None from this school yet.</p>'}
   <h3 style="margin:26px 0 6px">External scholarships</h3>${ext.length ? `<p class="small muted">${open ? 'Included in what is left to pay here.' : 'These will count here once this college makes an offer.'}</p>${awardTable(ext)}` : '<p class="muted">None yet.</p>'}</section>
   ${known ? `<section><h2>All four years</h2><p class="muted small" style="margin:6px 0 12px">Assumes costs rise ${growth()}% a year and every award is renewed as entered.</p><div class="scroll"><table class="years"><thead><tr><th>Year</th><th>Cost</th><th>Scholarships</th><th>Left to pay</th></tr></thead><tbody>${four.years.map((y, i) => `<tr><td>${['Freshman', 'Sophomore', 'Junior', 'Senior'][i]}</td><td>${money(y.cost)}</td><td class="minus">${money(y.awards)}</td><td>${money(y.left)}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td>${money(four.total.cost)}</td><td>${money(four.total.awards)}</td><td class="big">${money(four.total.left)}</td></tr></tbody></table></div></section>` : ''}</div>`;
+  if ($('#marks')) $('#marks').onclick = () => marksForm(s, c);
+  if ($('#progs')) $('#progs').onclick = async e => { e.target.disabled = true; try { const p = await L.programs(c.schoolId, settings.scorecardKey); if (!p.length) throw new Error('College Scorecard lists no bachelor’s degrees for this college.'); await store.saveColleges(s.id, [{ ...c, programs: p }]); await reload('Major data added'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
   $('#edit').onclick = () => collegeEdit(s, c); if ($('#addcost')) $('#addcost').onclick = () => collegeEdit(s, c); $('#award').onclick = () => awardForm(s, { collegeId: c.id }); wireAwards(s);
   if ($('#offer')) $('#offer').onclick = () => form({ title: `Offer from ${c.name}`, save: 'Record offer', body: `<label>Date offered<input type="date" name="d" required max="${today()}" value="${today()}"></label>`, onSave: async v => { await store.saveColleges(s.id, [{ ...c, status: 'offered', dateOffered: v.d }]); await reload('Offer recorded'); } });
   page.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => { const to = b.dataset.to, old = s.colleges.find(x => x.status === 'accepted' && x.id !== c.id), run = async () => { await saveWithOneYes(s, { ...c, status: to }); await reload({ accepted: `${first(s)} is bound for ${c.name}`, declined: 'Offer turned down', offered: 'Moved back to Offered' }[to]); };
@@ -286,7 +357,7 @@ function comparePage() {
   if (!s || !s.colleges.length) { page.innerHTML = `<div class="wrap"><section><h1>Compare colleges</h1></section><section><div class="empty"><h3>Nothing to compare yet</h3><p>Add at least two colleges and they will line up here.</p><a class="btn go" href="#${s ? 'student-' + esc(s.id) : 'dashboard'}">Go to ${s ? 'colleges' : 'dashboard'}</a></div></section></div>`; return; }
   if (compare.sid !== s.id) compare = { sid: s.id, ids: new Set(order(s.colleges, s).slice(0, 4).map(c => c.id)) };
   const list = order(s.colleges, s).filter(c => compare.ids.has(c.id)), who = s.side === 'm' ? "Men's" : "Women's";
-  const D = list.map(c => ({ c, b: K.yearBreakdown(c, s.scholarships), f: K.fourYears(c, s.scholarships, growth()).total, known: K.hasCosts(c), soc: prog(s, c, 'soccer'), tr: prog(s, c, 'track') }));
+  const D = list.map(c => ({ c, b: K.yearBreakdown(c, s.scholarships), f: K.fourYears(c, s.scholarships, growth()).total, known: K.hasCosts(c), soc: prog(s, c, 'soccer'), tr: prog(s, c, 'track'), m: majorInfo(s, c) }));
   const row = (name, val, cell, low, word) => { const v = D.map(val), ok = v.filter(x => x != null), top = ok.length > 1 && new Set(ok).size > 1 ? (low ? Math.min : Math.max)(...ok) : null;
     return `<tr><th scope="row">${name}</th>${D.map((d, i) => `<td${v[i] != null && v[i] === top ? ' class="best"' : ''}>${cell(d)}${v[i] != null && v[i] === top ? `<em>${word}</em>` : ''}</td>`).join('')}</tr>`; };
   const none = () => null, fig = (a, b = '') => `<span class="fig">${a}</span>${b ? `<span class="small muted">${b}</span>` : ''}`, sport = p => fig(esc(p.tier || (p.has ? 'Not ranked' : 'None')), esc([p.score != null && p.score + ' out of 100', p.has && p.status, p.has && p.detail].filter(Boolean).join('. ')));
@@ -294,11 +365,12 @@ function comparePage() {
   <div class="chips" style="margin-top:16px" role="group" aria-label="Colleges to compare">${order(s.colleges, s).map(c => `<label><input type="checkbox" value="${esc(c.id)}"${compare.ids.has(c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('')}</div></section>
   <section>${list.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Comparison"><table class="cmp" style="min-width:${158 + list.length * 190}px"><thead><tr><th><span class="sr">Feature</span></th>${D.map(d => `<th scope="col"><a href="#college-${esc(d.c.id)}">${esc(d.c.name)}</a></th>`).join('')}</tr></thead><tbody>
   ${row('Status', none, d => chip(d.c))}${row('Location', none, d => esc(place(d.c)) || 'Not entered')}
-  ${row('Total cost, freshman year', d => d.known ? d.b.cost : null, d => d.known ? fig(money(d.b.cost)) : 'Not entered', true, 'Lowest cost')}
+  ${row('Total cost, freshman year', d => d.known ? d.b.cost : null, d => d.known ? fig(money(d.b.cost), K.RATES[K.tuitionRate(d.c, s.state)] || 'Tuition rate not set') : 'Not entered', true, 'Lowest cost')}
   ${row('Out of pocket, freshman year', d => d.known ? d.b.left : null, d => d.known ? fig(money(d.b.left), `after ${money(d.b.awards)} in scholarships`) + bar(d.b) : 'Not entered', true, 'Least to pay')}
   ${row('Out of pocket, four years', d => d.known ? d.f.left : null, d => d.known ? fig(money(d.f.left)) : 'Not entered', true, 'Least to pay')}
   ${row('Academics', d => d.c.academicScore ?? null, d => fig(K.academicTier(d.c.academicScore) || 'Not rated', [d.c.academicScore != null && d.c.academicScore + ' out of 100', rankText(d.c)].filter(Boolean).join('. ')), false, 'Highest rated')}
-  ${row(who + ' soccer', d => d.soc.score, d => sport(d.soc), false, 'Highest rated')}${row(who + ' track and field', d => d.tr.score, d => sport(d.tr), false, 'Highest rated')}</tbody></table></div>
+  ${hasMajor(s) ? row(esc(majorName(s.major)), d => d.m.rank, d => fig(majorWord(d.m), d.m.own ? esc(d.m.own.n != null ? `${d.m.own.n.toLocaleString('en-US')} degrees a year` : 'Bachelor’s offered') : d.m.related.length ? 'Closest: ' + esc(d.m.related.map(r => majorName(r.c) || r.t).join('; ')) : ''), true, 'Highest ranked') + row('Typical pay, same major', d => d.m.own?.p ?? null, d => d.m.own?.p ? fig(money(d.m.own.p), `${d.m.own.y} years after finishing`) : 'Not reported', false, 'Highest pay') : ''}
+  ${row(who + ' soccer', d => d.soc.score, d => sport(d.soc), false, 'Highest rated')}${row(who + ' track and field', d => d.tr.score, d => sport(d.tr) + (m => m ? `<span class="small times">Top sprints${m.season ? ' ' + esc(m.season) : ''}<br>${K.SPRINTS.filter(([k]) => m[k]).map(([k, n]) => `${n} <b>${m[k].toFixed(2)}</b>`).join('<br>')}</span>` : '')(marksFor(s, d.c)), false, 'Highest rated')}</tbody></table></div>
   <div style="margin-top:18px;display:grid;gap:8px">${KEY}${list.some(c => !K.isOpenOffer(c)) ? '<p class="small muted">External scholarships are not counted for colleges that have not made an offer.</p>' : ''}</div>` : '<p class="muted">Choose the colleges you want to see.</p>'}</section></div>`;
   page.querySelectorAll('.chips input').forEach(i => i.onchange = () => { const y = scrollY; i.checked ? compare.ids.add(i.value) : compare.ids.delete(i.value); comparePage(); scrollTo(0, y); page.querySelector(`.chips input[value="${CSS.escape(i.value)}"]`)?.focus(); });
   page.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { compare = {}; const id = b.dataset.s, st = students.find(x => x.id === id); compare = { sid: id, ids: new Set(order(st.colleges, st).slice(0, 4).map(c => c.id)) }; comparePage(); });
@@ -307,7 +379,7 @@ function comparePage() {
 /* ---------- profile ---------- */
 function profilePage() {
   const s = isStudent() && own();
-  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section></div>`;
+  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section></div>`;
   const f = $('#pf'); f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f), bad = [...f.elements].find(x => !x.checkValidity()); err.textContent = '';
     if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
     const v = Object.fromEntries(new FormData(f)); try { me = { ...me, name: v.name.trim(), city: v.city.trim(), state: v.state }; await store.saveProfile(me); if (s) await store.updateStudent(s.id, { ...s, ...v }); await reload('Changes saved'); } catch (x) { err.textContent = problem(x); } };
@@ -323,7 +395,7 @@ async function adminPage() {
   page.innerHTML = `<div class="wrap"><section><h1>Admin</h1></section>
   <section class="cols"><div><h2>Settings</h2><form id="set" class="fields" style="margin-top:16px" novalidate><label class="wide">College Scorecard key <small>Free from <a href="https://api.data.gov/signup/" target="_blank" rel="noopener">api.data.gov</a>. Without one, a shared key allows only a few lookups an hour.</small><input name="scorecardKey" autocomplete="off" value="${esc(settings.scorecardKey)}"></label><label>Yearly cost increase, %<input name="growth" type="number" min="0" max="15" step="0.1" value="${growth()}"></label><p class="err wide"></p><div class="actions wide"><button class="go">Save settings</button></div></form></div>
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
-  <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
+  <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. U.S. News 2027 ranks by major cover business, computer science, economics, engineering, nursing and psychology, and only some schools. The file also has columns for each school’s top sprint times. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
   <section><h2>All data</h2><p style="margin:8px 0 14px">The backup holds every family’s records, so keep the file somewhere private. Importing a backup adds its records and replaces any that share the same id. Nothing else is deleted.</p><div class="actions"><button id="dx">Export backup (JSON)</button><button id="cx">Export colleges (CSV)</button><button id="di">Import backup (JSON)</button></div></section></div>`;
   $('#set').onsubmit = async e => { e.preventDefault(); const f = e.target, g = f.growth; if (!g.checkValidity() || g.value === '') { $('.err', f).textContent = 'Yearly cost increase should be between 0 and 15.'; return; } try { const v = { scorecardKey: f.scorecardKey.value.trim(), growth: Number(g.value) }; await store.saveSettings(v); Object.assign(settings, v); $('.err', f).textContent = ''; toast('Settings saved'); } catch (x) { $('.err', f).textContent = problem(x); } };
   $('#addad').onclick = () => form({ title: 'Add an administrator', save: 'Add administrator', body: '<label>Google account email<input name="e" type="email" required></label>', onSave: async v => { await store.addAdmin(v.e); await adminPage(); toast('Administrator added'); } });

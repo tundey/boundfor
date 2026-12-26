@@ -10,20 +10,20 @@ const award = (name, source, type, years, collegeId = '') => ({ id: id(), name, 
 const db = {
   users: {}, admins: ['sample@boundfor.app'], settings: { growth: 3, year: '2027-28' }, ranks: null,
   students: [
-    { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1',
+    { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', major: '5138', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1',
       colleges: [
-        col('c1', 163286, 'University of Maryland, College Park', 'College Park', 'MD', 'offered', '2026-10-28', '2026-12-11', true, costs(11900, 15800, 1250, 3200), 86),
-        col('c2', 217882, 'Clemson University', 'Clemson', 'SC', 'offered', '2026-10-12', '2026-12-04', true, costs(40100, 14600, 1400, 4100), 82),
+        col('c1', 163286, 'University of Maryland, College Park', 'College Park', 'MD', 'offered', '2026-10-28', '2026-12-11', true, costs(11900, 15800, 1250, 3200), 86, { sprints: { w: { season: '2026', i60: 7.52, i200: 24.31, o100: 11.71, o200: 23.98 } }, programs: [{ c: '5122', t: 'Public Health', n: 310, p: 56000, y: 4, d: 17500 }, { c: '5100', t: 'Health Sciences', n: 120, p: 54000, y: 4, d: 18000 }] }),
+        col('c2', 217882, 'Clemson University', 'Clemson', 'SC', 'offered', '2026-10-12', '2026-12-04', true, costs(40100, 14600, 1400, 4100), 82, { sprints: { w: { season: '2026', i60: 7.31, i200: 23.42, o100: 11.38, o200: 23.05 } }, programs: [{ c: '5138', t: 'Nursing', n: 190, p: 78000, y: 4, d: 21000 }] }),
         col('c3', 198419, 'Duke University', 'Durham', 'NC', 'applied', '2026-11-30', '', false, costs(73900, 20100, 1000, 3300), 96, { usNews: 8, usNewsList: 'national universities', usNewsSource: 'U.S. News 2027' }),
-        col('c4', 164076, 'Towson University', 'Towson', 'MD', 'offered', '2026-10-05', '2026-11-20', true, costs(12100, 15300, 1200, 3400), 64),
-        col('c5', 211291, 'Bucknell University', 'Lewisburg', 'PA', 'applied', '2026-11-14', '', false, costs(69800, 17700, 900, 2300), 84)],
+        col('c4', 164076, 'Towson University', 'Towson', 'MD', 'offered', '2026-10-05', '2026-11-20', true, costs(12100, 15300, 1200, 3400), 64, { programs: [{ c: '5138', t: 'Nursing', n: 240, p: 81000, y: 4, d: 20500 }] }),
+        col('c5', 211291, 'Bucknell University', 'Lewisburg', 'PA', 'applied', '2026-11-14', '', false, costs(69800, 17700, 900, 2300), 84, { programs: [{ c: '2601', t: 'Biology', n: 60, p: null, y: 4, d: null }] })],
       scholarships: [award('Presidential Scholarship', 'school', 'merit', [5000, 5000, 5000, 5000], 'c1'), award('Track and field award', 'school', 'athletic', [18000, 18000, 20000, 20000], 'c2'),
         award('Palmetto merit award', 'school', 'merit', [7500, 7500, 7500, 7500], 'c2'), award('Honors College grant', 'school', 'merit', [8000, 8000, 8000, 8000], 'c4'), award('Soccer award', 'school', 'athletic', [6000, 6000, 6000, 6000], 'c4'),
         award('Community Foundation Scholars', 'external', 'merit', [2500, 2500, 2500, 2500]), award('Regional Track Club award', 'external', 'athletic', [1500, 0, 0, 0])] },
-    { id: 'jordan', name: 'Jordan Ellis', email: 'jordan@example.com', city: 'Columbia', state: 'MD', side: 'm', gradYear: '2027', code: 'JRDN4W8P', parentUids: ['p1'], parentNames: { p1: 'Sam Ellis' }, studentUid: null,
+    { id: 'jordan', name: 'Jordan Ellis', email: 'jordan@example.com', city: 'Columbia', state: 'MD', side: 'm', major: '1107', gradYear: '2027', code: 'JRDN4W8P', parentUids: ['p1'], parentNames: { p1: 'Sam Ellis' }, studentUid: null,
       colleges: [
-        col('c6', 199193, 'North Carolina State University at Raleigh', 'Raleigh', 'NC', 'accepted', '2026-10-15', '2026-12-09', true, costs(33700, 14300, 1100, 3600), 82, { usNews: 73, usNewsList: 'national universities', usNewsSource: 'U.S. News 2027' }),
-        col('c7', 232186, 'George Mason University', 'Fairfax', 'VA', 'offered', '2026-10-20', '2026-12-01', true, costs(39600, 14900, 1300, 4300), 67)],
+        col('c6', 199193, 'North Carolina State University at Raleigh', 'Raleigh', 'NC', 'accepted', '2026-10-15', '2026-12-09', true, costs(33700, 14300, 1100, 3600), 82, { sprints: { m: { season: '2026', i60: 6.74, i200: 21.38, o100: 10.41, o200: 20.95 } }, programs: [{ c: '1107', t: 'Computer Science', n: 420, p: 104000, y: 4, d: 19500 }],  usNews: 73, usNewsList: 'national universities', usNewsSource: 'U.S. News 2027' }),
+        col('c7', 232186, 'George Mason University', 'Fairfax', 'VA', 'offered', '2026-10-20', '2026-12-01', true, costs(39600, 14900, 1300, 4300), 67, { programs: [{ c: '1107', t: 'Computer Science', n: 510, p: 96000, y: 4, d: 20000 }] })],
       scholarships: [award('Goodnight merit award', 'school', 'merit', [12000, 12000, 12000, 12000], 'c6'), award('Soccer award', 'school', 'athletic', [9000, 9000, 9000, 9000], 'c7'), award('Rotary youth scholarship', 'external', 'merit', [2000, 0, 0, 0])] }]
 };
 let user = null, tell = () => {};
@@ -41,7 +41,7 @@ export const saveProfile = async p => { db.users[user.uid] = { ...p, email: user
 export const isAdmin = async () => db.admins.includes(user.email);
 export const listStudents = async () => clone(db.students.filter(s => s.parentUids.includes(user.uid) || s.studentUid === user.uid)).sort((a, b) => a.name.localeCompare(b.name));
 const get = sid => db.students.find(s => s.id === sid);
-const pick = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, gradYear: s.gradYear || '' });
+const pick = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, major: s.major || '', gradYear: s.gradYear || '' });
 export async function createStudent(s, asStudent) {
   const n = { id: id(), ...pick(s), code: makeCode(), parentUids: asStudent ? [] : [user.uid], parentNames: asStudent ? {} : { [user.uid]: s.by }, studentUid: asStudent ? user.uid : null, colleges: [], scholarships: [] };
   db.students.push(n); return n.id;

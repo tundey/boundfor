@@ -1,11 +1,14 @@
 // Everything that talks to Firebase. store-demo.js offers the same functions for preview mode.
 import { firebaseConfig } from './config.js';
 import { makeCode, cleanCode } from './calc.js';
+import { installed, isApple } from './install.js';
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const [{ initializeApp }, A, S] = await Promise.all([
   import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore.js')]);
 
-const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = S.getFirestore(app);
+const app = initializeApp(firebaseConfig), auth = A.getAuth(app);
+// Keeps a saved copy on the device so dashboards open without a connection.
+let db; try { db = S.initializeFirestore(app, { localCache: S.persistentLocalCache({ tabManager: S.persistentMultipleTabManager() }) }); } catch { db = S.getFirestore(app); }
 if (firebaseConfig.emulator) { A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); S.connectFirestoreEmulator(db, '127.0.0.1', 8080); }  // local testing only
 const { doc, collection, getDoc, getDocs, query, where, writeBatch, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp } = S;
 const me = () => auth.currentUser;
@@ -14,17 +17,26 @@ const strip = ({ id, colleges, scholarships, ...rest }) => JSON.parse(JSON.strin
 
 export const demo = false;
 export const onUser = fn => A.onAuthStateChanged(auth, fn);
+export const redirectError = () => A.getRedirectResult(auth).then(() => null, e => e);
+const sameHost = firebaseConfig.authDomain === location.host;   // full-page sign-in works only from this address
 export async function signIn() {
   const g = new A.GoogleAuthProvider(); g.setCustomParameters({ prompt: 'select_account' });
+  if (sameHost && isApple() && installed()) return A.signInWithRedirect(auth, g);   // installed iPhone apps handle pop-ups badly
   try { await A.signInWithPopup(auth, g); }
   catch (e) {
     if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return;
+    if (sameHost && ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) return A.signInWithRedirect(auth, g);
     if (e.code === 'auth/popup-blocked') throw new Error('Your browser blocked the Google window. Allow pop-ups for this site and try again.');
     if (e.code === 'auth/unauthorized-domain') throw new Error('This web address is not on the Firebase list of authorized domains yet.');
     throw e;
   }
 }
-export const signOut = () => A.signOut(auth);
+export async function signOut() {   // also removes the saved copy, in case the device is shared
+  await A.signOut(auth);
+  try { await S.terminate(db); await S.clearIndexedDbPersistence(db); } catch (e) { console.warn(e); }
+  location.replace(location.pathname);
+}
+const offlineOK = (p, fallback) => p.catch(e => { if (e.code === 'unavailable') return fallback; throw e; });
 
 export async function getProfile() { const d = await getDoc(doc(db, 'users', me().uid)); return d.exists() ? { ...d.data(), uid: me().uid } : null; }
 export const saveProfile = p => setDoc(doc(db, 'users', me().uid), { role: p.role, name: p.name, city: p.city, state: p.state, email: me().email }, { merge: true });
@@ -41,7 +53,7 @@ export async function listStudents() {
   return list;
 }
 
-const info = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, gradYear: s.gradYear || '' });
+const info = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, major: s.major || '', gradYear: s.gradYear || '' });
 export async function createStudent(s, asStudent) {
   const ref = doc(collection(db, 'students')), code = makeCode(), b = writeBatch(db);
   b.set(ref, { ...info(s), code, parentUids: asStudent ? [] : [me().uid], parentNames: asStudent ? {} : { [me().uid]: s.by }, studentUid: asStudent ? me().uid : null, created: serverTimestamp() });
@@ -98,9 +110,9 @@ export async function saveScholarship(sid, x) {
 }
 export const deleteScholarship = (sid, id) => deleteDoc(doc(db, 'students', sid, 'scholarships', id));
 
-export async function getSettings() { const d = await getDoc(doc(db, 'config', 'app')); return d.exists() ? d.data() : {}; }
+export const getSettings = () => offlineOK(getDoc(doc(db, 'config', 'app')).then(d => d.exists() ? d.data() : {}), {});
 export const saveSettings = s => setDoc(doc(db, 'config', 'app'), s, { merge: true });
-export async function getRanks() { const d = await getDoc(doc(db, 'config', 'ranks')); return d.exists() ? JSON.parse(d.data().json) : null; }
+export const getRanks = () => offlineOK(getDoc(doc(db, 'config', 'ranks')).then(d => d.exists() ? JSON.parse(d.data().json) : null), null);
 export const saveRanks = r => r ? setDoc(doc(db, 'config', 'ranks'), { json: JSON.stringify(r), updated: serverTimestamp() }) : deleteDoc(doc(db, 'config', 'ranks'));
 export const listAdmins = async () => (await getDocs(collection(db, 'admins'))).docs.map(d => d.id);
 export const addAdmin = email => setDoc(doc(db, 'admins', email.trim().toLowerCase()), { addedBy: me().email });

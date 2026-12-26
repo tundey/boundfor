@@ -2,12 +2,16 @@
 //  data/directory.json  location, division, soccer and track teams, last season's rankings
 //  College Scorecard    published costs and academic measures (US Department of Education)
 //  Wikipedia            the school's U.S. News rank, when the article lists one
-import { academicScore, teamCounts, toCSV, parseCSV } from './calc.js';
+import { academicScore, teamCounts, toCSV, parseCSV, SPRINTS, readMark } from './calc.js';
+function sprintCol(who, k) { return `${who}_${k[0] === 'i' ? 'indoor' : 'outdoor'}_${k.slice(1)}m`; }
 
 let schools = [], byId = new Map(), counts = { sm: 0, sw: 0 };
 const RANK_COLS = ['id', 'school', 'mens_soccer_rpi', 'mens_soccer_record', 'womens_soccer_rpi', 'womens_soccer_record',
   'mens_track_power', 'womens_track_power', 'mens_track_ncaa_finish', 'mens_track_ncaa_points',
-  'womens_track_ncaa_finish', 'womens_track_ncaa_points', 'us_news_rank'];
+  'womens_track_ncaa_finish', 'womens_track_ncaa_points', 'us_news_rank',
+  'us_news_business', 'us_news_computer_science', 'us_news_economics', 'us_news_engineering', 'us_news_nursing', 'us_news_psychology',
+  ...['mens', 'womens'].flatMap(w => SPRINTS.map(([k]) => sprintCol(w, k)))];
+const AREA_COLS = { biz: 'us_news_business', cs: 'us_news_computer_science', eco: 'us_news_economics', eng: 'us_news_engineering', nur: 'us_news_nursing', psy: 'us_news_psychology' };
 
 export async function loadDirectory(savedRanks) {
   if (!schools.length) {
@@ -51,6 +55,25 @@ const F = ['id', 'school.name', 'school.city', 'school.state', 'school.ownership
   'latest.cost.roomboard.offcampus', 'latest.cost.booksupply', 'latest.cost.otherexpense.oncampus',
   'latest.completion.completion_rate_4yr_150nt', 'latest.student.retention_rate.four_year.full_time',
   'latest.admissions.sat_scores.average.overall', 'latest.admissions.admission_rate.overall'];
+
+// Every bachelor's degree a college awards, with what is reported about its graduates.
+const PROG = 'latest.programs.cip_4_digit';
+const dig = (o, path) => o?.[path] ?? path.split('.').reduce((v, k) => v?.[k], o);   // flat or nested answers both work
+export function readPrograms(row) {
+  const list = dig(row, PROG); if (!Array.isArray(list)) return [];
+  const n = v => typeof v === 'number' && v >= 0 ? v : null, out = new Map();
+  for (const x of list) {
+    if (Number(dig(x, 'credential.level')) !== 3) continue;
+    const c = String(dig(x, 'code') ?? '').replace('.', '').padStart(4, '0'), pay = [['4_yr', 4], ['5_yr', 5], ['1_yr', 1]].map(([k, y]) => [n(dig(x, `earnings.${k}.overall_median_earnings`)), y]).find(([v]) => v) || [null, null];
+    const row = { c, t: String(dig(x, 'title') || '').replace(/\.$/, ''), n: n(dig(x, 'counts.ipeds_awards2')) ?? n(dig(x, 'counts.ipeds_awards1')), p: pay[0], y: pay[1], d: n(dig(x, 'debt.staff_grad_plus.all.eval_inst.median')) };
+    if (!out.has(c) || (row.n || 0) > (out.get(c).n || 0)) out.set(c, row);
+  }
+  return [...out.values()];
+}
+export async function programs(schoolId, key) {
+  const rows = await scorecard({ id: schoolId, [PROG + '.credential.level']: 3, fields: 'id,' + PROG }, key);
+  return readPrograms(rows[0]);
+}
 
 async function scorecard(params, key) {
   const url = API + '?' + new URLSearchParams({ api_key: key || 'DEMO_KEY', fields: F.join(','), ...params });
@@ -104,7 +127,8 @@ async function wikipediaRank(name) {
 export async function details(pick, key) {
   const out = { ...pick, measures: null, academicScore: null }, notes = [], row = school(pick.schoolId);
   const seeded = row?.r?.un;
-  const [card, rank] = await Promise.allSettled([scorecard({ id: pick.schoolId }, key), seeded ? null : wikipediaRank(pick.name)]);
+  const [card, rank, progs] = await Promise.allSettled([scorecard({ id: pick.schoolId }, key), seeded ? null : wikipediaRank(pick.name), programs(pick.schoolId, key)]);
+  if (progs.status === 'fulfilled' && progs.value.length) out.programs = progs.value;
   if (card.status === 'fulfilled' && card.value[0]) {
     Object.assign(out, readScorecard(card.value[0]));
     out.name = pick.name;
@@ -120,7 +144,7 @@ export function ranksCSV() {
   const rows = [RANK_COLS];
   for (const s of schools) if (s.r || s.d === 'NCAA Division I') {
     const r = s.r || {};
-    rows.push([s.id, s.n, r.sm?.[0], r.sm?.[1] && ' ' + r.sm[1], r.sw?.[0], r.sw?.[1] && ' ' + r.sw[1], r.tm, r.tw, r.cm?.[0], r.cm?.[1], r.cw?.[0], r.cw?.[1], r.un]);
+    rows.push([s.id, s.n, r.sm?.[0], r.sm?.[1] && ' ' + r.sm[1], r.sw?.[0], r.sw?.[1] && ' ' + r.sw[1], r.tm, r.tw, r.cm?.[0], r.cm?.[1], r.cw?.[0], r.cw?.[1], r.un, ...Object.keys(AREA_COLS).map(a => r.mj?.[a]), ...['m', 'w'].flatMap(x => SPRINTS.map(([k]) => r.sp?.[x]?.[k]))]);
   }
   return toCSV(rows);
 }
@@ -140,6 +164,8 @@ export function readRanksCSV(text) {
     const tm = n('mens_track_power'), tw = n('womens_track_power'), un = n('us_news_rank');
     if (tm) r.tm = tm; if (tw) r.tw = tw; if (un) r.un = un;
     if (cm) r.cm = [cm, n('mens_track_ncaa_points') || 0]; if (cw) r.cw = [cw, n('womens_track_ncaa_points') || 0];
+    for (const [a, col] of Object.entries(AREA_COLS)) { const v = n(col); if (v) (r.mj ??= {})[a] = v; }
+    for (const [x, who] of [['m', 'mens'], ['w', 'womens']]) for (const [k] of SPRINTS) { let v; try { v = readMark(k, g(sprintCol(who, k))); } catch (e) { throw new Error(`Row ${i + 2}: ${e.message}`); } if (v) ((r.sp ??= {})[x] ??= {})[k] = v; }
     if (Object.keys(r).length) { ranks[id] = r; count++; }
   });
   if (!count) throw new Error('No rankings were found in that file.');
