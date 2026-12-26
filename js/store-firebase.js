@@ -1,0 +1,125 @@
+// Everything that talks to Firebase. store-demo.js offers the same functions for preview mode.
+import { firebaseConfig } from './config.js';
+import { makeCode, cleanCode } from './calc.js';
+const V = 'https://www.gstatic.com/firebasejs/13.5.1/';
+const [{ initializeApp }, A, S] = await Promise.all([
+  import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore.js')]);
+
+const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = S.getFirestore(app);
+if (firebaseConfig.emulator) { A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); S.connectFirestoreEmulator(db, '127.0.0.1', 8080); }  // local testing only
+const { doc, collection, getDoc, getDocs, query, where, writeBatch, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp } = S;
+const me = () => auth.currentUser;
+const rows = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
+const strip = ({ id, colleges, scholarships, ...rest }) => JSON.parse(JSON.stringify(rest));
+
+export const demo = false;
+export const onUser = fn => A.onAuthStateChanged(auth, fn);
+export async function signIn() {
+  const g = new A.GoogleAuthProvider(); g.setCustomParameters({ prompt: 'select_account' });
+  try { await A.signInWithPopup(auth, g); }
+  catch (e) {
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return;
+    if (e.code === 'auth/popup-blocked') throw new Error('Your browser blocked the Google window. Allow pop-ups for this site and try again.');
+    if (e.code === 'auth/unauthorized-domain') throw new Error('This web address is not on the Firebase list of authorized domains yet.');
+    throw e;
+  }
+}
+export const signOut = () => A.signOut(auth);
+
+export async function getProfile() { const d = await getDoc(doc(db, 'users', me().uid)); return d.exists() ? { ...d.data(), uid: me().uid } : null; }
+export const saveProfile = p => setDoc(doc(db, 'users', me().uid), { role: p.role, name: p.name, city: p.city, state: p.state, email: me().email }, { merge: true });
+export async function isAdmin() { try { return (await getDoc(doc(db, 'admins', me().email.toLowerCase()))).exists(); } catch { return false; } }
+
+export async function listStudents() {
+  const field = [where('parentUids', 'array-contains', me().uid), where('studentUid', '==', me().uid)];
+  const found = new Map();
+  for (const snap of await Promise.all(field.map(w => getDocs(query(collection(db, 'students'), w))))) rows(snap).forEach(s => found.set(s.id, s));
+  const list = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  await Promise.all(list.map(async s => {
+    [s.colleges, s.scholarships] = (await Promise.all(['colleges', 'scholarships'].map(k => getDocs(collection(db, 'students', s.id, k))))).map(rows);
+  }));
+  return list;
+}
+
+const info = s => ({ name: s.name, email: s.email || '', city: s.city, state: s.state, side: s.side, gradYear: s.gradYear || '' });
+export async function createStudent(s, asStudent) {
+  const ref = doc(collection(db, 'students')), code = makeCode(), b = writeBatch(db);
+  b.set(ref, { ...info(s), code, parentUids: asStudent ? [] : [me().uid], parentNames: asStudent ? {} : { [me().uid]: s.by }, studentUid: asStudent ? me().uid : null, created: serverTimestamp() });
+  b.set(doc(db, 'codes', code), { studentId: ref.id });
+  await b.commit(); return ref.id;
+}
+export const updateStudent = (id, s) => updateDoc(doc(db, 'students', id), info(s));
+
+async function studentIdFor(raw) {
+  const code = cleanCode(raw), d = code.length === 8 && await getDoc(doc(db, 'codes', code));
+  if (!d || !d.exists()) throw new Error('No student has that code. Check it with your family and try again.');
+  return { code, id: d.data().studentId };
+}
+export async function linkByCode(raw, name) {
+  const { code, id } = await studentIdFor(raw);
+  await updateDoc(doc(db, 'students', id), { parentUids: arrayUnion(me().uid), ['parentNames.' + me().uid]: name, linkCode: code });
+  return id;
+}
+export async function claimByCode(raw) {
+  const { code, id } = await studentIdFor(raw);
+  try { await updateDoc(doc(db, 'students', id), { studentUid: me().uid, linkCode: code }); }
+  catch (e) { throw e.code === 'permission-denied' ? new Error('That student already has a sign-in. Ask your family to check the code.') : e; }
+  return id;
+}
+export const unlinkParent = (id, uid) => updateDoc(doc(db, 'students', id), { parentUids: arrayRemove(uid), ['parentNames.' + uid]: S.deleteField() });
+export async function newCode(s) {
+  const code = makeCode(), b = writeBatch(db);
+  b.update(doc(db, 'students', s.id), { code }); b.set(doc(db, 'codes', code), { studentId: s.id }); b.delete(doc(db, 'codes', s.code));
+  await b.commit();
+}
+export async function deleteStudent(s) {
+  const b = writeBatch(db);
+  s.colleges.forEach(c => b.delete(doc(db, 'students', s.id, 'colleges', c.id)));
+  s.scholarships.forEach(c => b.delete(doc(db, 'students', s.id, 'scholarships', c.id)));
+  b.delete(doc(db, 'codes', s.code)); b.delete(doc(db, 'students', s.id));
+  await b.commit();
+}
+
+export async function saveColleges(sid, list) {
+  const b = writeBatch(db), ids = list.map(c => {
+    const ref = c.id ? doc(db, 'students', sid, 'colleges', c.id) : doc(collection(db, 'students', sid, 'colleges'));
+    b.set(ref, strip(c)); return ref.id;
+  });
+  await b.commit(); return ids;
+}
+export async function deleteCollege(s, id) {
+  const b = writeBatch(db); b.delete(doc(db, 'students', s.id, 'colleges', id));
+  s.scholarships.filter(x => x.collegeId === id).forEach(x => b.delete(doc(db, 'students', s.id, 'scholarships', x.id)));
+  await b.commit();
+}
+export async function saveScholarship(sid, x) {
+  const ref = x.id ? doc(db, 'students', sid, 'scholarships', x.id) : doc(collection(db, 'students', sid, 'scholarships'));
+  await setDoc(ref, strip(x));
+}
+export const deleteScholarship = (sid, id) => deleteDoc(doc(db, 'students', sid, 'scholarships', id));
+
+export async function getSettings() { const d = await getDoc(doc(db, 'config', 'app')); return d.exists() ? d.data() : {}; }
+export const saveSettings = s => setDoc(doc(db, 'config', 'app'), s, { merge: true });
+export async function getRanks() { const d = await getDoc(doc(db, 'config', 'ranks')); return d.exists() ? JSON.parse(d.data().json) : null; }
+export const saveRanks = r => r ? setDoc(doc(db, 'config', 'ranks'), { json: JSON.stringify(r), updated: serverTimestamp() }) : deleteDoc(doc(db, 'config', 'ranks'));
+export const listAdmins = async () => (await getDocs(collection(db, 'admins'))).docs.map(d => d.id);
+export const addAdmin = email => setDoc(doc(db, 'admins', email.trim().toLowerCase()), { addedBy: me().email });
+export const removeAdmin = email => deleteDoc(doc(db, 'admins', email));
+
+const plainDates = o => JSON.parse(JSON.stringify(o, (k, v) => v && v.seconds !== undefined && v.nanoseconds !== undefined ? new Date(v.seconds * 1000).toISOString() : v));
+export async function exportAll() {
+  const [users, students] = await Promise.all(['users', 'students'].map(async k => rows(await getDocs(collection(db, k)))));
+  await Promise.all(students.map(async s => { for (const k of ['colleges', 'scholarships']) s[k] = rows(await getDocs(collection(db, 'students', s.id, k))); }));
+  return plainDates({ app: 'BoundFor', version: 1, exported: new Date().toISOString(), settings: await getSettings(), ranks: await getRanks(), users, students });
+}
+export async function importAll(data) {
+  const ops = [];
+  if (data.settings) ops.push([doc(db, 'config', 'app'), data.settings]);
+  for (const u of data.users || []) ops.push([doc(db, 'users', u.id), strip(u)]);
+  for (const s of data.students) {
+    ops.push([doc(db, 'students', s.id), strip(s)], [doc(db, 'codes', s.code), { studentId: s.id }]);
+    for (const k of ['colleges', 'scholarships']) for (const x of s[k] || []) ops.push([doc(db, 'students', s.id, k, x.id), strip(x)]);
+  }
+  for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(([r, d]) => b.set(r, d)); await b.commit(); }
+  if (data.ranks) await saveRanks(data.ranks);
+}

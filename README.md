@@ -1,2 +1,2 @@
-# boundfor
-College decision hub for families: track applications, offers, scholarships and true out-of-pocket cost, and compare schools side by side.
+# BoundFor
+BoundFor is a college decision hub for students and parents. It tracks applications, offers, scholarships and the full cost of attendance in one place, then shows what's left to pay at each school after merit, athletic and external awards. Families can compare colleges side by side on location, total cost, out-of-pocket cost, academic rating, and the strength of the men's or women's soccer and track programs. Parents and students sign in with Google and link their accounts with a unique student code, so everyone works from the same information on any device. BoundFor is built with plain HTML, CSS and JavaScript on Firebase (Authentication, Firestore and Hosting), with no build step. School costs and academic data come from the U.S. Department of Education's College Scorecard.
