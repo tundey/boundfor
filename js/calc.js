@@ -141,9 +141,40 @@ export function deadlines(student, college, school, today) {
   if (!taken && !hasOwnAid(college)) for (const [i, [forms, dates]] of (school?.ad || [['F', {}]]).entries()) {
     const key = 'aid' + (i || ''), md = dates[round] || dates.RD; add(key, FORMS[forms], current && md ? iso(md, year) : '', done[key], 'aid'); }
   if (isOpenOffer(college) && !taken) add('reply', 'Reply to offer', `${year}-05-01`, college.status === 'accepted' || done.reply, 'usual');
+  for (const x of nextSteps(student, college, school, today)) if (x.date && !x.linked) out.push({ key: 'step-' + x.key, name: x.short, date: x.date, done: x.done, source: 'step', college });
   for (const o of own) if (o.date) out.push({ key: o.id, name: o.name, date: o.date, done: !!o.done, source: 'family', college });
   return out;
 }
+/* ---------- after saying yes ---------- */
+// college.steps holds the family's changes: { done: { key: true }, dates: { key: '2027-05-01' }, skip: { key: true }, own: [{ id, name, date, done }] }
+// A deadline the family already added, such as "Housing application", is used for the matching step instead of repeating it.
+const STEPS = [['deposit', 'Pay the enrollment deposit', 'Enrollment deposit', 'This holds the place', /deposit/i],
+  ['awards', 'Accept scholarships and financial aid', 'Accept scholarships and aid', 'Usually in the college’s student portal', /accept.*(scholarship|aid|award)/i],
+  ['housing', 'Apply for housing', 'Housing application', 'Some colleges assign rooms in the order people apply', /housing/i],
+  ['orientation', 'Sign up for orientation', 'Orientation sign-up', '', /orientation/i],
+  ['health', 'Send health and vaccine records', 'Health and vaccine records', '', /health|vaccin|immuniz/i],
+  ['transcript', 'Send the final transcript', 'Final transcript', 'The high school sends it after graduation', /transcript/i],
+  ['scores', 'Send AP, IB or college course credit', 'AP, IB or college credit', '', /\bAP\b|\bIB\b|college credit/],
+  ['ncaa', 'Finish NCAA eligibility', 'NCAA eligibility', 'For athletes, at the NCAA Eligibility Center', /ncaa|eligibility/i]];
+export function nextSteps(student, college, school, today) {
+  if (college.status !== 'accepted') return [];
+  const { done = {}, dates = {}, skip = {}, own = [] } = college.steps || {}, mine = college.dates?.own || [], year = entryYear(student, today);
+  const athlete = (student.scholarships || []).some(x => x.type === 'athletic' && x.collegeId === college.id) && /^NCAA Division I/.test(school?.d || 'NCAA Division I') && !/III/.test(school?.d || '');
+  const sent = college.dateApplied && PLANS.map(([key], i) => ({ key, date: school?.dl?.[i] ? iso(school.dl[i], year) : '' })).filter(p => p.date >= college.dateApplied && p.date).sort((a, b) => a.date.localeCompare(b.date))[0]?.key;
+  const list = STEPS.filter(([key]) => !skip[key] && (key !== 'ncaa' || athlete)).map(([key, name, short, hint, like]) => {
+    const link = mine.find(o => like.test(o.name)), usual = key === 'deposit' && !(key in dates) && !/^ED/.test(sent || '') ? `${year}-05-01` : '';   // early decision deposits are due sooner
+    return link ? { key, name, short, hint, date: link.date, done: !!link.done, linked: link.id } : { key, name, short, hint, date: dates[key] || usual, done: !!done[key], usual: !!usual }; });
+  const others = (student.colleges || []).filter(c => c.id !== college.id && ['offered', 'waitlisted', 'applied', 'declined'].includes(c.status)), open = others.filter(c => c.status !== 'declined');
+  if (others.length) list.push({ key: 'others', name: 'Turn down the other colleges', hint: open.length ? 'This frees the place for another student' : '', date: '', done: !open.length, auto: true, open });
+  return [...list, ...own.map(o => ({ key: o.id, name: o.name, short: o.name, hint: '', date: o.date || '', done: !!o.done, own: true }))];
+}
+// What to save when a step is ticked. Works from the latest copy, so two people can tick at once.
+export function tickStep(college, step, done) {
+  if (step.linked) return { dates: { ...college.dates, own: (college.dates?.own || []).map(o => o.id === step.linked ? { ...o, done } : o) } };
+  const st = college.steps || {};
+  return { steps: step.own ? { ...st, own: (st.own || []).map(o => o.id === step.key ? { ...o, done } : o) } : { ...st, done: { ...st.done, [step.key]: done } } };
+}
+
 export const FORMS = { F: 'FAFSA', C: 'CSS Profile', FC: 'FAFSA and CSS Profile', O: 'Financial aid forms' };
 const hasOwnAid = c => (c.dates?.own || []).some(o => o.date && /financial aid|fafsa|css profile/i.test(o.name));
 export const usesCSS = school => !!school && (!!school.css || (school.ad || []).some(([f]) => f.includes('C')));
