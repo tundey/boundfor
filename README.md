@@ -85,7 +85,8 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 
 - People can export their own data as an Excel file, and delete their account, on the Profile page. Parents delete a single student there too. A student's record goes with them. A parent's students stay if anyone else is linked. Backup files made earlier still hold the deleted records, and importing one brings them back, so delete old backups.
 - The Privacy page is `PRIVACY` in `js/app.js`. Update it, and its date, whenever the app stores or sends something new.
-- Nothing is backed up automatically. The Admin link shows a dot when no backup has been downloaded for 30 days.
+- Backups are locked with a password chosen at export (AES-256, `lock.js`). A lost password cannot be recovered. Backups from before this change are plain files and still import.
+- Nothing is backed up automatically. The Admin link shows a dot when no backup has been exported for 30 days.
 - Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent`, or `?preview=maya`, `jordan` or `avery` for one of the sample students
 - `js/app.js` pages, `calc.js` money and ratings, `lookup.js` school details, `store-firebase.js` database, `store-demo.js` sample data
 - `firestore.rules` privacy rules

@@ -88,3 +88,8 @@ test('deleting an account', () => { const p = (o, uid) => { const [x] = K.planLe
   assert.deepEqual(p({ parentUids: ['a', 'b'], studentUid: 'kid' }, 'kid'), ['delete', '']); assert.deepEqual(p({ parentUids: ['a'] }, 'a'), ['delete', '']); assert.deepEqual(p({ parentUids: ['a', 'b'] }, 'a'), ['leave', 'b']); assert.deepEqual(p({ parentUids: ['a', 'b'] }, 'b'), ['leave', '']); assert.deepEqual(p({ parentUids: ['a'], studentUid: 'kid' }, 'a'), ['leave', '']); });
 
 test('who can delete a student', () => { const s = (o = {}) => ({ parentUids: ['a', 'b'], studentUid: null, createdBy: 'a', ...o }); assert.equal(K.canDelete(s(), 'a'), true); assert.equal(K.canDelete(s(), 'b'), false); assert.equal(K.canDelete(s({ parentUids: ['b'] }), 'b'), true); assert.equal(K.canDelete(s({ parentUids: ['b'], studentUid: 'k' }), 'b'), false); assert.equal(K.canDelete(s({ studentUid: 'k' }), 'k'), true); });
+
+test('locked backups', async () => { const { lock, unlock, isLocked } = await import('../js/lock.js'), data = { app: 'BoundFor', students: [{ name: 'Zoë Lee', n: 'x'.repeat(90000) }] }, box = JSON.parse(JSON.stringify(await lock(data, 'correct horse battery')));
+  assert.equal(isLocked(box), true); assert.equal(isLocked(data), false); assert.ok(!JSON.stringify(box).includes('students')); assert.deepEqual(await unlock(box, 'correct horse battery'), data);
+  await assert.rejects(unlock(box, 'wrong horse battery'), /does not open/); await assert.rejects(unlock({ ...box, data: 'AAAA' + box.data.slice(4) }, 'correct horse battery'), /does not open/); await assert.rejects(unlock({ ...box, salt: '%' }, 'correct horse battery'), /damaged/);
+  assert.notEqual((await lock(data, 'correct horse battery')).data, box.data); });

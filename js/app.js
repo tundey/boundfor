@@ -4,6 +4,7 @@ import * as L from './lookup.js';
 import { majorName, hasMajor } from './majors.js';
 import { majorField } from './combo.js';
 import { workbook } from './xlsx.js';
+import { lock, unlock, isLocked } from './lock.js';
 import * as I from './install.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
 document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#privacy">Privacy</a>`;
@@ -165,7 +166,7 @@ const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
   <h2>Where it is</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
   <p>Like any website, these services can see the internet address of the device you use.</p>
   <h2>Getting a copy, or deleting it</h2><p>Your Profile page has both. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
-  <p>The administrator’s backup files may hold a copy for a while after you delete. Write to ask for that to be removed too.</p>
+  <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too.</p>
   <h2>Age</h2><p>BoundFor is for high school students and their parents. It is not for children under 13.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
 function privacyPage() {
@@ -731,8 +732,30 @@ function download(name, text, type) {
 const BACKUP_DAYS = 30, backupAge = () => settings.lastBackup ? K.dayGap(settings.lastBackup, today()) : null;
 const backupDue = () => { const n = backupAge(); return n == null || n >= BACKUP_DAYS; };
 function backupNote() {
-  const n = backupAge(), when = n == null ? '' : `Last backup downloaded ${day(settings.lastBackup)}, ${n < 1 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'}.`;
-  return backupDue() ? `<div class="note backup"><p><b>${n == null ? 'No backup has been downloaded yet.' : 'It’s time for a new backup.'}</b> ${when} Without one, records deleted by mistake cannot be brought back.</p><button id="dx2">Download backup</button></div>` : `<p class="small muted" style="margin-top:8px">${when} The next one is due in ${plural(BACKUP_DAYS - n, 'day')}.</p>`;
+  const n = backupAge(), when = n == null ? '' : `Last backup exported ${day(settings.lastBackup)}, ${n < 1 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'}.`;
+  return backupDue() ? `<div class="note backup"><p><b>${n == null ? 'No backup has been exported yet.' : 'It’s time for a new backup.'}</b> ${when} Without one, records deleted by mistake cannot be brought back.</p><button id="dx2">Export backup (JSON)</button></div>` : `<p class="small muted" style="margin-top:8px">${when} The next one is due in ${plural(BACKUP_DAYS - n, 'day')}.</p>`;
+}
+function backupForm() {
+  form({ title: 'Export a backup', save: 'Export backup', body: `<p>The file holds every family’s records, so it is locked with a password you choose here.</p>
+    <label>Password <small>At least 12 characters</small><input name="p" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><label>Password again<input name="q" type="password" required autocomplete="new-password"></label>
+    <div class="actions" style="justify-content:flex-start"><button type="button" id="made">Make one for me</button><label class="check"><input type="checkbox" id="see">Show password</label></div>
+    <p class="note"><b>Save the password in your password manager.</b> BoundFor does not keep it. If you lose it, nobody can open this backup.</p>`,
+    ready: f => { const see = v => { $('#see', f).checked = v; f.p.type = f.q.type = v ? 'text' : 'password'; }; $('#see', f).onchange = e => see(e.target.checked);
+      $('#made', f).onclick = () => { f.p.value = f.q.value = [K.makeCode(), K.makeCode()].join('').match(/.{4}/g).join('-'); see(true); f.p.focus(); f.p.select(); }; },
+    onSave: async v => { if (v.p !== v.q) throw new Error('The two passwords do not match.');
+      const box = await lock(await store.exportAll(), v.p); download(`boundfor-backup-${today()}.json`, JSON.stringify(box, null, 1), 'application/json');
+      await store.saveSettings({ lastBackup: today() }); settings.lastBackup = today(); drawNav('admin'); await adminPage(); } });
+}
+function restoreForm() {
+  let d = null;   // the chosen file, once it has been read
+  form({ title: 'Import a backup', save: 'Import', body: '<p>Use a backup exported from this page.</p><label>File<input type="file" name="f" accept=".json" required></label><label id="pw" hidden>Password for this backup<input name="p" type="password" autocomplete="off"></label>',
+    ready: f => { f.f.onchange = async () => { d = null; try { d = JSON.parse(await f.f.files[0].text()); } catch { /* reported on Import */ } $('#pw', f).hidden = !isLocked(d); if (isLocked(d)) f.p.focus(); }; },
+    onSave: async v => { if (!d) throw new Error('That file is not a BoundFor backup.');
+      if (isLocked(d) && !v.p) throw new Error('Enter the password for this backup.');
+      const b = isLocked(d) ? await unlock(d, v.p) : d;
+      if (b.app !== 'BoundFor' || !Array.isArray(b.students) || b.students.some(s => !s.id || !s.name || !/^[A-Z0-9]{8}$/.test(s.code) || !Array.isArray(s.parentUids))) throw new Error('That file is not a complete BoundFor backup.');
+      if (b.settings) b.settings = { ...b.settings, lastBackup: settings.lastBackup || '' };   // when the last backup was made is not something to restore
+      await store.importAll(b); settings = await store.getSettings(); if (b.ranks) await L.loadDirectory(b.ranks); await reload(`Imported ${plural(b.students.length, 'student')}`); } });
 }
 async function adminPage() {
   const admins = await store.listAdmins();
@@ -741,22 +764,19 @@ async function adminPage() {
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
   <section><h2>College data</h2><p style="margin:8px 0 14px">Looks up every college again for all families: location, published costs, typical prices, academic measures, majors and U.S. News rank. ${settings.refreshed ? `Last refreshed ${day(settings.refreshed)}.` : ''}</p><div class="actions"><button id="rf">Refresh all colleges</button></div></section>
   <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. U.S. News 2027 ranks by major cover business, computer science, economics, engineering, nursing and psychology, and only some schools. The file also has columns for each school’s top sprint times. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
-  <section><h2>All data</h2><p style="margin:8px 0 14px">The backup holds every family’s records, so keep the file somewhere private. Importing a backup adds its records and replaces any that share the same id. Nothing else is deleted.</p><div class="actions"><button id="dx">Export backup (JSON)</button><button id="cx">Export colleges (CSV)</button><button id="di">Import backup (JSON)</button></div></section></div>`;
+  <section><h2>All data</h2><p style="margin:8px 0 14px">The backup holds every family’s records and is locked with a password. The colleges export is not locked, and it names students, so keep it somewhere private. Importing a backup adds its records and replaces any that share the same id. Nothing else is deleted.</p><div class="actions"><button id="dx">Export backup (JSON)</button><button id="cx">Export colleges (CSV)</button><button id="di">Import backup (JSON)</button></div></section></div>`;
   $('#set').onsubmit = async e => { e.preventDefault(); const f = e.target, g = f.growth; if (!g.checkValidity() || g.value === '') { $('.err', f).textContent = 'Yearly cost increase should be between 0 and 15.'; return; } try { const v = { scorecardKey: f.scorecardKey.value.trim(), growth: Number(g.value) }; await store.saveSettings(v); Object.assign(settings, v); $('.err', f).textContent = ''; toast('Settings saved'); } catch (x) { $('.err', f).textContent = problem(x); } };
   $('#addad').onclick = () => form({ title: 'Add an administrator', save: 'Add administrator', body: '<label>Google account email<input name="e" type="email" required></label>', onSave: async v => { await store.addAdmin(v.e); await adminPage(); toast('Administrator added'); } });
   page.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => ask('Remove this administrator?', esc(b.dataset.ad), 'Remove', async () => { await store.removeAdmin(b.dataset.ad); await adminPage(); toast('Administrator removed'); }));
   const act = (id, fn) => $(id).onclick = async e => { e.target.disabled = true; try { await fn(); } catch (x) { console.error(x); toast(problem(x)); } e.target.disabled = false; };
   act('#rx', async () => download('boundfor-rankings.csv', L.ranksCSV(), 'text/csv'));
-  const backup = async () => { download(`boundfor-backup-${today()}.json`, JSON.stringify(await store.exportAll(), null, 1), 'application/json'); await store.saveSettings({ lastBackup: today() }); settings.lastBackup = today(); drawNav('admin'); await adminPage(); };
-  act('#dx', backup); if ($('#dx2')) act('#dx2', backup);
+  $('#dx').onclick = backupForm; if ($('#dx2')) $('#dx2').onclick = backupForm;
+  $('#di').onclick = restoreForm;
   act('#cx', async () => { const d = await store.exportAll(); download(`boundfor-colleges-${today()}.csv`, K.toCSV([['student', 'college', 'city', 'state', 'status', 'date_applied', 'date_offered', 'freshman_cost', 'freshman_scholarships', 'freshman_grants', 'freshman_left_to_pay', 'freshman_loans', 'freshman_work_study', 'four_year_left_to_pay'],
     ...d.students.flatMap(s => s.colleges.map(c => { const b = K.yearBreakdown(c, s.scholarships); return [s.name, c.name, c.city, c.state, K.STATUS[c.status], c.dateApplied, c.dateOffered, b.cost, b.awards - b.grants, b.grants, b.left, b.loans, b.work, K.fourYears(c, s.scholarships, growth()).total.left]; }))]), 'text/csv'); });
   act('#rf', refreshAll);
   const fileForm = (title, note, accept, read) => form({ title, save: 'Import', body: `<p>${note}</p><label>File<input type="file" name="f" accept="${accept}" required></label>`, onSave: async (v, f) => { const t = await f.f.files[0].text(); await read(t); } });
   $('#ri').onclick = () => fileForm('Import rankings', 'This replaces all current rankings.', '.csv', async t => { const { ranks, count } = L.readRanksCSV(t); await store.saveRanks(ranks); await L.loadDirectory(ranks); await store.saveSettings({ ranksDate: today() }); settings.ranksDate = today(); await adminPage(); toast(`Rankings imported for ${count} schools`); });
-  $('#di').onclick = () => fileForm('Import a backup', 'Use a JSON file exported from this page.', '.json', async t => { let d; try { d = JSON.parse(t); } catch { throw new Error('That file is not a BoundFor backup.'); }
-    if (d.app !== 'BoundFor' || !Array.isArray(d.students) || d.students.some(s => !s.id || !s.name || !/^[A-Z0-9]{8}$/.test(s.code) || !Array.isArray(s.parentUids))) throw new Error('That file is not a complete BoundFor backup.');
-    await store.importAll(d); settings = await store.getSettings(); if (d.ranks) await L.loadDirectory(d.ranks); await reload(`Imported ${plural(d.students.length, 'student')}`); });
 }
 
 async function refreshAll() {
