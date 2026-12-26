@@ -29,7 +29,8 @@ const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOff
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const place = x => [x.city, x.state].filter(Boolean).join(', ');
 const first = s => s.name.split(' ')[0];
-const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI'.split(' ');
+// The 2-letter code is what gets saved. It matches College Scorecard and decides in-state tuition.
+const STATES = 'AL Alabama|AK Alaska|AS American Samoa|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FM Federated States of Micronesia|FL Florida|GA Georgia|GU Guam|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MH Marshall Islands|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|MP Northern Mariana Islands|OH Ohio|OK Oklahoma|OR Oregon|PW Palau|PA Pennsylvania|PR Puerto Rico|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|VI U.S. Virgin Islands|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming'.split('|').map(x => [x.slice(0, 2), x.slice(3)]);
 
 let user, me, admin = false, students = [], settings = {}, compare = {};
 const growth = () => Number(settings.growth ?? 3);
@@ -57,7 +58,7 @@ const chip = c => `<span class="st ${esc(c.status)}">${esc(K.STATUS[c.status] ||
 const bar = b => { const top = Math.max(b.cost, b.awards) || 1; const w = (k, v) => v ? `<i class="${k}" style="width:${100 * v / top}%"></i>` : '';
   return `<div class="bar" role="img" aria-label="${money(b.awards)} of ${money(b.cost)} covered">${w('merit', b.merit)}${w('athletic', b.athletic)}${w('grant', b.grants)}${w('external', b.external)}${w('rest', b.left)}</div>`; };
 const KEY = `<p class="key"><span><i class="merit"></i>School merit</span><span><i class="athletic"></i>School athletic</span><span><i class="grant"></i>Grants</span><span><i class="external"></i>External</span><span><i class="rest"></i>Left to pay</span></p>`;
-const stateOptions = v => '<option value="">Choose</option>' + STATES.map(s => `<option${s === v ? ' selected' : ''}>${s}</option>`).join('');
+const stateOptions = v => '<option value="">Choose</option>' + STATES.map(([code, name]) => opt(code, name, v)).join('');
 const opt = (v, t, now) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`;
 
 // Opens a form in a dialog. onSave gets the form's values; anything it throws is shown in place.
@@ -111,7 +112,7 @@ document.addEventListener('visibilitychange', async () => {
 let last;
 async function route() {
   if (!user) return login();
-  if (!me || (isStudent() && !own())) return welcome();
+  if (!me || !me.name?.trim() || !me.state || (isStudent() && !own())) return welcome();   // no account without a name and state
   const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college)-(.+)$/) || [];
   let view = kind || h; if (view === 'admin' && !admin) view = 'dashboard';
   drawNav(['student', 'college'].includes(view) ? 'dashboard' : view);
@@ -139,29 +140,36 @@ function login() {
 }
 
 const sideField = v => `<label>Show ratings for<select name="side" required>${opt('', 'Choose', v || '')}${opt('w', "Women's soccer and track", v)}${opt('m', "Men's soccer and track", v)}</select></label>`;
-const personFields = p => `<label>Name<input name="name" required maxlength="80" autocomplete="name" value="${esc(p.name)}"></label><label>City<input name="city" required maxlength="60" value="${esc(p.city)}"></label><label>State<select name="state" required>${stateOptions(p.state)}</select></label>`;
-const majorField = (v, must = true) => { const o = l => l.map(([c, n]) => opt(c, esc(n), v)).join(''); return `<label>Intended major<select name="major"${must ? ' required' : ''}>${opt('', 'Choose', v || '')}${opt('undecided', 'Undecided', v)}<optgroup label="Common majors">${o(COMMON)}</optgroup><optgroup label="All other fields">${o(OTHER)}</optgroup></select></label>`; };
+// hint is shown in grey. On sign-up it is the Google name, as an example only: it still has to be entered.
+const personFields = (p, hint = 'First and last name') => `<label>Name<input name="name" required pattern=".*\\S.*" title="Enter a name" maxlength="80" autocomplete="name" placeholder="${esc(hint)}" value="${esc(p.name)}"></label><label>City<input name="city" required pattern=".*\\S.*" title="Enter a city" maxlength="60" value="${esc(p.city)}"></label><label>State<select name="state" required>${stateOptions(p.state || HOME_STATE)}</select></label>`;
+const majorField = (v, must = true) => { const o = l => l.map(([c, n]) => opt(c, esc(n), v)).join(''); return `<label>Intended major<select name="major"${must ? ' required' : ''}>${opt('undecided', 'Undecided', v || 'undecided')}<optgroup label="Common majors">${o(COMMON)}</optgroup><optgroup label="All other fields">${o(OTHER)}</optgroup></select></label>`; };
 const majorText = s => s.major === 'undecided' ? 'undecided major' : majorName(s.major);
-const yearField = v => `<label>High school graduation year<input name="gradYear" inputmode="numeric" pattern="20[0-9]{2}" value="${esc(v)}" title="Four digits, such as 2027"></label>`;
+// Graduation years start at 2027. A menu keeps every choice a real year.
+const FIRST_CLASS = 2027, HOME_STATE = 'MD';
+const yearField = v => { const now = Number(v) || FIRST_CLASS, last = Math.max(FIRST_CLASS, new Date().getFullYear()) + 12, years = Array.from({ length: last - FIRST_CLASS + 1 }, (_, i) => FIRST_CLASS + i);
+  return `<label>High school graduation year<select name="gradYear" required>${years.map(y => opt(y, y, now)).join('')}</select></label>`; };
 
 function welcome() {
   drawNavBare();
   const role = me?.role || '';
   page.innerHTML = `<div class="wrap"><section><h1>Set up your account</h1></section><section><form id="setup" class="fields" novalidate>
   <fieldset class="wide" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:8px">I am a</legend><div class="chips"><label><input type="radio" name="role" value="parent"${role === 'parent' ? ' checked' : ''}>Parent</label><label><input type="radio" name="role" value="student"${role === 'student' ? ' checked' : ''}>Student</label></div></fieldset>
-  ${personFields(me || { name: user.displayName || '' })}<label>Email<input value="${esc(user.email)}" readonly></label>
+  ${personFields(me || {}, user.displayName || undefined)}<label>Email<input placeholder="${esc(user.email)}" readonly aria-label="Email, from your Google account: ${esc(user.email)}"></label>
   <div class="wide fields" id="stu" hidden>${sideField()}${majorField()}${yearField('')}<label class="wide">Student code <small>Only if a parent already created your account. It brings in everything they entered.</small><input name="code" autocomplete="off" placeholder="ABCD-2345"></label></div>
   <p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Create account</button></div></form></section></div>`;
   const f = $('#setup'), stu = $('#stu'), sync = () => { stu.hidden = f.role.value !== 'student'; f.side.required = f.major.required = f.role.value === 'student' && !f.code.value; };
   f.onchange = f.oninput = sync; sync();
   f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f); err.textContent = '';
     if (!f.role.value) { err.textContent = 'Choose parent or student.'; return; }
+    if (!user.email) { err.textContent = 'Your Google account did not share an email address. Log out and sign in with an account that has one.'; return; }
+    const need = [['name', 'name'], ['city', 'city'], ['state', 'state']].filter(([k]) => !f[k].value.trim());
+    if (need.length) { const w = need.map(([, t]) => t); err.textContent = `Enter your ${w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0]}.`; f[need[0][0]].focus(); return; }
     const bad = [...f.elements].find(x => !x.checkValidity()); if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
     const v = Object.fromEntries(new FormData(f)), b = $('.go', f); b.disabled = true;
     try {
       const p = { role: v.role, name: v.name.trim(), city: v.city.trim(), state: v.state };
       await store.saveProfile(p);
-      if (v.role === 'student') v.code.trim() ? await store.claimByCode(v.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
+      if (v.role === 'student' && !own()) v.code.trim() ? await store.claimByCode(v.code) : await store.createStudent({ ...p, email: user.email, side: v.side, major: v.major, gradYear: v.gradYear }, true);
       me = await store.getProfile(); students = await store.listStudents(); go('dashboard');
     } catch (x) { console.error(x); err.textContent = problem(x); b.disabled = false; } };
 }
@@ -221,7 +229,7 @@ function studentPage(s) {
 
 function studentForm(s) {
   form({ title: s ? `Edit ${s.name}` : 'Create a student', save: s ? 'Save changes' : 'Create student',
-    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
+    body: `<div class="fields">${personFields(s || { state: me.state, city: me.city })}<label>Email <small>Optional</small><input name="email" type="email" placeholder="name@example.com" value="${esc(s?.email)}"></label>${sideField(s?.side)}${majorField(s?.major)}${yearField(s?.gradYear)}</div>${s ? '' : '<p class="small muted">Your student can sign in later and use their code to connect to this account.</p>'}`,
     onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await store.listStudents(); go('student-' + id); toast('Student created'); } });
 }
 function deleteForm(s) {
@@ -366,12 +374,14 @@ function collegePage(s, c) {
   <div><h2 style="margin-bottom:18px">School ratings</h2>${rating('Academics', 'Not rated', K.academicTier(c.academicScore), c.academicScore, [c.academicScore != null && `${c.academicScore} out of 100`, rankText(c), m.grad != null && `${pct(m.grad)} graduate`, m.admit != null && `${pct(m.admit)} admitted`].filter(Boolean).join('. ') || 'Add a rating with Edit college')}${majorBlock(s, c)}
   ${rating(`${who} soccer`, soc.has ? 'Not ranked' : 'None', soc.tier, soc.score, sport(soc))}${rating(`${who} track and field`, tr.has ? 'Not ranked' : 'None', tr.tier, tr.score, sport(tr))}${marksBlock(s, c, tr)}</div></div></section>
   ${timeline(s, [c], true)}
+  ${contactSection(c)}
   <section><div class="head"><h2>Scholarships at ${esc(c.name)}</h2><div class="actions"><button id="award">Add a scholarship</button></div></div>${a.school.length ? awardTable(a.school) : '<p class="muted">None from this school yet.</p>'}
   <h3 style="margin:26px 0 6px">External scholarships</h3>${ext.length ? `<p class="small muted">${open ? 'Included in what is left to pay here.' : 'These will count here once this college makes an offer.'}</p>${awardTable(ext)}` : '<p class="muted">None yet.</p>'}</section>
   ${aidSection(c)}${priceSection(s, c, b)}
   ${known ? `<section><h2>All four years</h2><p class="muted small" style="margin:6px 0 12px">Assumes costs rise ${growth()}% a year and every award is renewed as entered.${four.total.loans ? ` Loans offered come to <b>${money(four.total.loans)}</b> before interest.` : ''}</p><div class="scroll"><table class="years"><thead><tr><th>Year</th><th>Cost</th><th>Awards</th><th>Left to pay</th>${four.total.loans ? '<th>Loans</th>' : ''}</tr></thead><tbody>${four.years.map((y, i) => `<tr><td>${['Freshman', 'Sophomore', 'Junior', 'Senior'][i]}</td><td>${money(y.cost)}</td><td class="minus">${money(y.awards)}</td><td>${money(y.left)}</td>${four.total.loans ? `<td>${money(y.loans)}</td>` : ''}</tr>`).join('')}<tr class="sum"><td>Total</td><td>${money(four.total.cost)}</td><td>${money(four.total.awards)}</td><td class="big">${money(four.total.left)}</td>${four.total.loans ? `<td>${money(four.total.loans)}</td>` : ''}</tr></tbody></table></div></section>` : ''}</div>`;
   showToday(); if ($('#dates')) $('#dates').onclick = () => datesForm(s, c);
   if ($('#sent')) $('#sent').onclick = () => form({ title: `Applied to ${c.name}`, save: 'Mark as applied', body: `<label>Date applied<input type="date" name="d" required max="${today()}" value="${today()}"></label>`, onSave: async v => { await store.saveColleges(s.id, [{ ...c, status: 'applied', dateApplied: v.d }]); await reload('Application recorded'); } });
+  $('#person').onclick = () => contactForm(s, c); page.querySelectorAll('[data-person]').forEach(b => b.onclick = () => contactForm(s, c, c.contacts.find(x => x.id === b.dataset.person)));
   $('#aid').onclick = () => aidForm(s, c); page.querySelectorAll('[data-aid]').forEach(b => b.onclick = () => aidForm(s, c, c.aid.find(x => x.id === b.dataset.aid)));
   if ($('#price')) $('#price').onclick = async e => { e.target.disabled = true; try { const r = await L.details({ schoolId: c.schoolId, name: c.name }, settings.scorecardKey); if (r.error) throw r.error; if (!r.found) throw new Error('College Scorecard does not list this college.'); await store.updateCollege(s.id, c.id, now => L.refreshPatch(now, r, s.state)); await reload('Typical prices added'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
   if ($('#marks')) $('#marks').onclick = () => marksForm(s, c);
@@ -380,6 +390,24 @@ function collegePage(s, c) {
   if ($('#offer')) $('#offer').onclick = () => form({ title: `Offer from ${c.name}`, save: 'Record offer', body: `<label>Date offered<input type="date" name="d" required max="${today()}" value="${today()}"></label>`, onSave: async v => { await store.saveColleges(s.id, [{ ...c, status: 'offered', dateOffered: v.d }]); await reload('Offer recorded'); } });
   page.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => { const to = b.dataset.to, old = s.colleges.find(x => x.status === 'accepted' && x.id !== c.id), run = async () => { await saveWithOneYes(s, { ...c, status: to }); await reload({ accepted: `${first(s)} is bound for ${c.name}`, declined: 'Offer turned down', offered: 'Moved back to Offered' }[to]); };
     if (to === 'accepted' && old) ask('Switch schools?', `${esc(first(s))} already accepted ${esc(old.name)}. That offer will move back to Offered.`, 'Accept this offer', run); else try { await run(); } catch (e) { toast(problem(e)); } });
+}
+
+/* ---------- recruiting contacts ---------- */
+const AREAS = ['Soccer', 'Track and field', 'Admissions', 'Financial aid', 'Other'];
+const dial = t => String(t).replace(/(?!^\+)[^0-9,;]/g, '');
+function contactSection(c) {
+  const list = c.contacts || [];
+  return `<section><div class="head"><div><h2>Recruiting contacts</h2>${list.length ? '' : '<p class="muted small">Optional. Keep coaches and admissions staff here so the family can find them.</p>'}</div><button id="person">Add a contact</button></div>${list.length ? `<ul class="people">${list.map(x => `<li><div class="top"><h3>${esc(x.name || x.area)}</h3><button class="text" data-person="${esc(x.id)}" aria-label="Edit ${esc(x.name || x.area)}">Edit</button></div>
+    <p class="muted small">${esc([x.title, x.name || x.title ? x.area : ''].filter(Boolean).join(', '))}</p>${x.email ? `<p><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></p>` : ''}${x.phone ? `<p><a href="tel:${esc(dial(x.phone))}">${esc(x.phone)}</a></p>` : ''}${x.last ? `<p class="small">Last contact ${day(x.last)}</p>` : ''}${x.note ? `<p class="small noted">${esc(x.note)}</p>` : ''}</li>`).join('')}</ul>` : ''}</section>`;
+}
+function contactForm(s, c, x = {}) {
+  form({ title: x.id ? 'Edit contact' : `Contact at ${c.name}`, save: x.id ? 'Save changes' : 'Add contact', body: `<p class="small muted">Fill in what you have. A name, email or phone number is enough.</p><div class="fields"><label>Name<input name="name" maxlength="80" autocomplete="off" value="${esc(x.name)}"></label><label>For<select name="area">${AREAS.map(a => opt(a, a, x.area)).join('')}</select></label>
+    <label>Job title<input name="title" maxlength="80" list="jobs" autocomplete="off" value="${esc(x.title)}"></label><label>Email<input name="email" type="email" maxlength="120" autocomplete="off" value="${esc(x.email)}"></label><label>Phone<input name="phone" type="tel" maxlength="40" autocomplete="off" value="${esc(x.phone)}"></label><label>Last contact<input name="last" type="date" value="${esc(x.last)}"></label>
+    <label class="wide">Notes<textarea name="note" rows="3" maxlength="1000">${esc(x.note)}</textarea></label></div><datalist id="jobs">${['Head coach', 'Assistant coach', 'Recruiting coordinator', 'Sprints coach', 'Admissions counselor', 'Financial aid counselor'].map(j => `<option value="${j}">`).join('')}</datalist>`,
+    onSave: async v => { const item = { id: x.id || 'p' + Math.random().toString(36).slice(2, 10), ...Object.fromEntries(Object.entries(v).map(([k, t]) => [k, t.trim()])) };
+      if (!item.name && !item.email && !item.phone) throw new Error('Add a name, email or phone number.');
+      await store.saveColleges(s.id, [{ ...c, contacts: x.id ? c.contacts.map(p => p.id === x.id ? item : p) : [...(c.contacts || []), item] }]); await reload(x.id ? 'Changes saved' : 'Contact added'); },
+    danger: x.id && 'Delete contact', onDanger: async () => { await store.saveColleges(s.id, [{ ...c, contacts: c.contacts.filter(p => p.id !== x.id) }]); await reload('Contact deleted'); } });
 }
 
 /* ---------- grants, loans and work-study ---------- */
@@ -492,7 +520,7 @@ async function refreshAll() {
   const hand = all.filter(x => !x.c.schoolId).length, n = jobs.size;
   if (!n) { toast('There are no colleges to refresh yet'); return; }
   let state = 'ready', stop = false;
-  const d = form({ title: 'Refresh all colleges', save: 'Refresh', body: `<div class="rfsay"><p>This looks up ${plural(n, 'college')} and updates ${n === 1 ? 'it' : 'them'} for every family.</p><p style="margin-top:10px"><b>Kept as they are:</b> costs entered from an award letter, ratings a family changed, statuses, scholarships, aid, deadlines and sprint times.</p>${hand ? `<p style="margin-top:10px">${plural(hand, 'college')} entered by hand will be skipped.</p>` : ''}${!settings.scorecardKey && !store.demo && n > 5 ? '<p class="note" style="margin-top:12px">No College Scorecard key is saved, so this may stop partway. Add your free key above first.</p>' : ''}</div>`,
+  const d = form({ title: 'Refresh all colleges', save: 'Refresh', body: `<div class="rfsay"><p>This looks up ${plural(n, 'college')} and updates ${n === 1 ? 'it' : 'them'} for every family.</p><p style="margin-top:10px"><b>Kept as they are:</b> costs entered from an award letter, ratings a family changed, statuses, scholarships, aid, contacts, deadlines and sprint times.</p>${hand ? `<p style="margin-top:10px">${plural(hand, 'college')} entered by hand will be skipped.</p>` : ''}${!settings.scorecardKey && !store.demo && n > 5 ? '<p class="note" style="margin-top:12px">No College Scorecard key is saved, so this may stop partway. Add your free key above first.</p>' : ''}</div>`,
     onSave: async () => {
       if (state === 'done') return true;
       state = 'busy'; const say = $('.rfsay', d); let i = 0, changed = 0, same = 0, halted = ''; const missed = [];
