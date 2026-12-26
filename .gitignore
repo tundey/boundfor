@@ -1,0 +1,10 @@
+node_modules/
+.firebase/
+*-debug.log
+.DS_Store
+.env*
+# Never commit family records or service account keys
+boundfor-backup-*.json
+boundfor-colleges-*.csv
+*serviceAccount*.json
+*firebase-adminsdk*.json

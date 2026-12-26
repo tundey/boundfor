@@ -109,6 +109,22 @@ async function installApp() {
 addEventListener('appinstalled', () => { toast('BoundFor is installed'); drawNav((location.hash.slice(1) || 'dashboard').split('-')[0]); });
 const showOffline = () => { $('#offline').hidden = navigator.onLine || store.demo; };
 addEventListener('online', showOffline); addEventListener('offline', showOffline); showOffline();
+// Publishing to GitHub Pages replaces __BUILD__ with a fingerprint of the site and saves the same text in version.txt.
+// An app left open compares the two when it comes back into view, and offers a reload if they differ.
+const BUILD = '__BUILD__', stamped = !BUILD.startsWith('__');
+let checked = Date.now(), later = 0;
+async function checkUpdate() {
+  if (document.hidden || !navigator.onLine || Date.now() < later || !$('#update').hidden) return;
+  if (stamped) {
+    if (Date.now() - checked < 60000) return;
+    checked = Date.now();
+    try { const r = await fetch('version.txt?check=' + checked, { cache: 'no-store' }), now = r.ok ? (await r.text()).trim() : ''; if (!/^[0-9a-f]{12}$/.test(now) || now === BUILD) return; } catch { return; }
+  } else if (firebaseConfig || !user) return;   // the preview shows a sample of the message
+  $('#update').innerHTML = '<span>New version available</span><button id="upnow">Reload</button><button class="text" id="uplater">Later</button>'; $('#update').hidden = false;
+  $('#upnow').onclick = () => location.reload();
+  $('#uplater').onclick = () => { $('#update').hidden = true; later = Date.now() + 4 * 36e5; };
+}
+document.addEventListener('visibilitychange', checkUpdate); addEventListener('online', checkUpdate); setInterval(checkUpdate, 15 * 6e4);
 // An installed app can stay open for days, so get the family's latest changes when it comes back into view.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
