@@ -139,10 +139,11 @@ async function route() {
   if (!me || !me.name?.trim() || !me.state || (isStudent() && !own())) return welcome();   // no account without a name and state
   const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college)-(.+)$/) || [];
   let view = kind || h; if (view === 'admin' && !admin) view = 'dashboard';
-  drawNav(['student', 'college'].includes(view) ? 'dashboard' : view);
+  drawNav(['student', 'college'].includes(view) ? 'dashboard' : view === 'print' ? 'compare' : view);
   if (view === 'student' && students.some(s => s.id === id)) studentPage(students.find(s => s.id === id));
   else if (view === 'college' && students.some(s => s.colleges.some(c => c.id === id))) { const s = students.find(s => s.colleges.some(c => c.id === id)); collegePage(s, s.colleges.find(c => c.id === id)); }
   else if (view === 'compare') comparePage();
+  else if (view === 'print') printPage();
   else if (view === 'profile') profilePage();
   else if (view === 'admin') await adminPage();
   else isStudent() ? studentPage(own()) : parentPage();
@@ -545,7 +546,7 @@ function comparePage() {
   const none = () => null, fig = (a, b = '') => `<span class="fig">${a}</span>${b ? `<span class="small muted">${b}</span>` : ''}`, sport = p => { const say = l => esc(l.filter(Boolean).join('. ')), pts = p.score != null && p.score + ' out of 100';   // phones get the short form
     return fig(esc(p.tier || (p.has ? 'Not ranked' : 'None'))) + `<span class="small muted lg">${say([pts, p.has && p.status, p.has && p.detail])}</span><span class="small muted sm">${say([pts || p.has && p.status.replace('NCAA Division', 'Division')])}</span>`; };
   page.innerHTML = `<div class="wrap"><section><h1>Compare colleges</h1>${students.length > 1 ? `<div class="tabs" style="margin-top:18px">${students.map(x => `<button data-s="${esc(x.id)}" class="${x.id === s.id ? 'go' : ''}" aria-pressed="${x.id === s.id}">${esc(first(x))}</button>`).join('')}</div>` : ''}
-  <div class="chips" style="margin-top:16px" role="group" aria-label="Colleges to compare">${order(s.colleges, s).map(c => `<label><input type="checkbox" value="${esc(c.id)}"${compare.ids.has(c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('')}</div></section>
+  <div class="chips" style="margin-top:16px" role="group" aria-label="Colleges to compare">${order(s.colleges, s).map(c => `<label><input type="checkbox" value="${esc(c.id)}"${compare.ids.has(c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('')}</div>${list.length ? '<div class="actions" style="margin-top:16px"><a class="btn" href="#print">Printable version</a></div>' : ''}</section>
   <section>${list.length ? `<div class="cmpwrap${list.length > 2 ? ' many' : ''}" style="--n:${list.length}"><div class="names" aria-hidden="true"><div>${D.map(d => `<a href="#college-${esc(d.c.id)}" tabindex="-1">${esc(d.c.name)}</a>`).join('')}</div></div><div class="scroll" tabindex="0" role="region" aria-label="Comparison"><table class="cmp"><thead><tr><th><span class="sr">Feature</span></th>${D.map(d => `<th scope="col"><a href="#college-${esc(d.c.id)}">${esc(d.c.name)}</a></th>`).join('')}</tr></thead><tbody>
   ${row('Status', none, d => chip(d.c))}${row('Location', none, d => esc(place(d.c)) || 'Not entered')}
   ${row('Total cost, freshman year', d => d.known ? d.b.cost : null, d => d.known ? fig(money(d.b.cost), K.RATES[K.tuitionRate(d.c, s.state)] || 'Tuition rate not set') : 'Not entered', true, 'Lowest cost')}
@@ -559,6 +560,44 @@ function comparePage() {
   const box = $('.cmpwrap .scroll'), names = $('.names'); if (box) { pinNav(); box.onscroll = () => names.scrollLeft = box.scrollLeft; }
   page.querySelectorAll('.chips input').forEach(i => i.onchange = () => { const y = scrollY; i.checked ? compare.ids.add(i.value) : compare.ids.delete(i.value); comparePage(); scrollTo(0, y); page.querySelector(`.chips input[value="${CSS.escape(i.value)}"]`)?.focus(); });
   page.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { compare = {}; const id = b.dataset.s, st = students.find(x => x.id === id); compare = { sid: id, ids: new Set(order(st.colleges, st).slice(0, 4).map(c => c.id)) }; comparePage(); });
+}
+
+/* ---------- printable comparison ---------- */
+const PRINT_MAX = 6, prints = { shade: true, awards: false, school: true, sport: true };   // more columns than this get too narrow to read on paper
+function printPage() {
+  const s = students.find(x => x.id === compare.sid) || students[0]; if (!s || !s.colleges.length) return go('compare');
+  if (compare.sid !== s.id) compare = { sid: s.id, ids: new Set(order(s.colleges, s).slice(0, 4).map(c => c.id)) };
+  const all = order(s.colleges, s).filter(c => compare.ids.has(c.id)), list = all.slice(0, PRINT_MAX); if (!list.length) return go('compare');
+  const who = s.side === 'm' ? 'Men’s' : 'Women’s';
+  const D = list.map(c => ({ c, k: c.costs || {}, b: K.yearBreakdown(c, s.scholarships), f: K.fourYears(c, s.scholarships, growth()).total, a: K.awardsFor(c, s.scholarships), known: K.hasCosts(c), m: majorInfo(s, c) }));
+  // low and high name the value to compare. The best one is shaded, the same as on Compare, unless every college ties.
+  const row = (name, cell, cls = '', { low, high } = {}) => { const v = D.map(low || high || (() => null)), ok = v.filter(x => x != null), top = prints.shade && ok.length > 1 && new Set(ok).size > 1 ? (low ? Math.min : Math.max)(...ok) : null;
+    return `<tr class="${cls}"><th scope="row">${name}</th>${D.map((d, i) => `<td${top != null && v[i] === top ? ' class="best"' : ''}>${cell(d) || '<span class="nil">None</span>'}${top != null && v[i] === top ? '<span class="sr">Best in this row</span>' : ''}</td>`).join('')}</tr>`; };
+  const group = t => `<tr class="grp"><th colspan="${list.length + 1}" scope="colgroup">${t}</th></tr>`, cost = f => d => d.known ? f(d) : 'Not entered', some = f => D.some(f), minus = v => v ? '−' + money(v) : '', sub = t => t ? `<small>${t}</small>` : '';
+  const sport = p => esc(p.tier || (p.has ? 'Not ranked' : 'No team')) + sub([p.score != null && `${p.score} out of 100`, p.has && p.status && esc(p.status.replace('NCAA Division', 'Division'))].filter(Boolean).join('</small><small>'));
+  const total = y => K.awardYears({ years: y }).reduce((t, v) => t + v, 0);
+  const awards = d => [...d.a.school, ...d.a.external].map(x => `${esc(x.name)}<small>${x.source === 'external' ? 'External' : x.type === 'athletic' ? 'Athletic' : 'Merit'}, ${money(total(x.years))}</small>`).concat((d.c.aid || []).map(x => `${esc(x.name)}<small>${K.AID[x.kind]}, ${money(total(x.years))}</small>`)).map(t => `<div>${t}</div>`).join('');
+  page.innerHTML = `<div class="wrap noprint"><section><a class="back" href="#compare">Back to Compare</a><h1>Printable comparison</h1>
+    <div class="chips" style="margin-top:16px" role="group" aria-label="What to include">${[['shade', 'Shade the best'], ['awards', 'List of awards'], ['school', 'Academics and major'], ['sport', 'Soccer and track']].map(([k, t]) => `<label><input type="checkbox" data-p="${k}"${prints[k] ? ' checked' : ''}>${t}</label>`).join('')}</div>
+    <p class="small muted" style="margin-top:12px">For a request for more aid, you may want to leave out the ratings.${all.length > PRINT_MAX ? ` <b>Only the first ${PRINT_MAX} colleges fit.</b> Uncheck some on Compare to choose which.` : ''}</p>
+    <div class="actions" style="margin-top:14px"><button class="go" id="doprint">Print or save as PDF</button><span class="small muted" id="fits"></span></div></section></div>
+  <div class="sheetbox" tabindex="0" role="region" aria-label="Page preview"><article class="sheet${list.length > 3 ? ' tight' : ''}"><header><div><h2>${esc(s.name)}: college comparison</h2><p>${[s.gradYear && `Class of ${esc(s.gradYear)}`, hasMajor(s) && esc(majorName(s.major)), esc(place(s))].filter(Boolean).join(', ')}. Prepared ${day(today())}.</p></div><img src="img/logo.svg" alt="BoundFor"></header>
+  <table><thead><tr><td></td>${D.map(d => `<th scope="col">${esc(d.c.name)}<small>${esc(place(d.c))}</small><small>${esc(K.STATUS[d.c.status])}${d.c.status === 'offered' && d.c.dateOffered ? ' ' + day(d.c.dateOffered) : ''}</small></th>`).join('')}</tr></thead><tbody>
+  ${group('Freshman year')}${row('Tuition and fees', cost(d => money(d.k.tuition || 0) + sub({ in: 'In-state', out: 'Out-of-state', same: 'Same for all states' }[K.tuitionRate(d.c, s.state)])))}${row('Room and meals', cost(d => money((+d.k.housing || 0) + (+d.k.dining || 0))))}${row('Books and other', cost(d => money((+d.k.books || 0) + (+d.k.other || 0))))}${row('Total cost', cost(d => money(d.b.cost)), 'sum', { low: d => d.known ? d.b.cost : null })}
+  ${some(d => d.b.merit) ? row('Merit awards', d => minus(d.b.merit)) : ''}${some(d => d.b.athletic) ? row('Athletic awards', d => minus(d.b.athletic)) : ''}${some(d => d.b.grants) ? row('Grants', d => minus(d.b.grants)) : ''}${some(d => d.b.external) ? row('External awards', d => minus(d.b.external)) : ''}
+  ${row('Left to pay', cost(d => money(d.b.left)), 'sum left', { low: d => d.known ? d.b.left : null })}${some(d => d.b.loans) ? row('Loans offered', d => d.b.loans ? money(d.b.loans) : '') : ''}${some(d => d.b.work) ? row('Work-study', d => d.b.work ? money(d.b.work) : '') : ''}
+  ${group('All four years')}${row('Total cost', cost(d => money(d.f.cost)))}${row('Awards', cost(d => minus(d.f.awards)))}${row('Left to pay', cost(d => money(d.f.left)), 'sum left', { low: d => d.known ? d.f.left : null })}
+  ${prints.awards ? group('Awards') + row('Four-year amounts', awards, 'awd') : ''}
+  ${prints.school ? group('Academics') + row('Overall', d => esc(K.academicTier(d.c.academicScore) || 'Not rated') + sub([d.c.academicScore != null && `${d.c.academicScore} out of 100`, d.c.usNews && `No. ${d.c.usNews}, U.S. News`].filter(Boolean).join('</small><small>')), '', { high: d => d.c.academicScore ?? null }) + (hasMajor(s) ? row(esc(majorName(s.major)), d => majorWord(d.m), '', { low: d => d.m.rank ?? null }) + (some(d => d.m.own?.p) ? row('Typical pay', d => d.m.own?.p ? money(d.m.own.p) + sub(`${d.m.own.y} years after`) : 'Not reported', '', { high: d => d.m.own?.p ?? null }) : '') : '') : ''}
+  ${prints.sport ? group('Athletics') + row(who + ' soccer', d => sport(prog(s, d.c, 'soccer')), '', { high: d => prog(s, d.c, 'soccer').score ?? null }) + row(who + ' track and field', d => sport(prog(s, d.c, 'track')), '', { high: d => prog(s, d.c, 'track').score ?? null }) : ''}</tbody></table>
+  <p class="fine">${prints.shade && list.length > 1 ? 'Shading marks the best figure in a row. ' : ''}Four-year figures assume costs rise ${growth()}% a year and every award is renewed as entered. ${some(d => d.b.loans) ? 'Loans must be repaid and are not taken off the price. ' : ''}${list.some(c => !K.isOpenOffer(c)) && s.scholarships.some(x => x.source === 'external') ? 'External scholarships count only where the college has made an offer. ' : ''}Costs are published or entered by the family. The college’s award letter has the exact figures.${prints.school && some(d => d.m.own?.p) ? ' Typical pay is for graduates of the same major.' : ''}</p></article></div>`;
+  const cs = getComputedStyle($('.sheet')), tall = $('.sheet').clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  $('#fits').textContent = tall <= 9.9 * 96 ? 'Fits on one letter-size page' : `Takes about ${Math.ceil(tall / (9.9 * 96))} pages. Leave something out above to shorten it`;
+  $('.sheet').insertAdjacentHTML('afterbegin', `<style>@page{size:letter portrait;margin:.45in}</style>`);
+  page.querySelectorAll('[data-p]').forEach(i => i.onchange = () => { const y = scrollY; prints[i.dataset.p] = i.checked; printPage(); scrollTo(0, y); page.querySelector(`[data-p=${i.dataset.p}]`).focus(); });
+  $('#doprint').onclick = () => { const was = document.title; let began = false; addEventListener('beforeprint', () => { began = true; }, { once: true }); addEventListener('afterprint', () => { document.title = was; }, { once: true });
+    document.title = `${first(s)} college comparison`;   // becomes the PDF's file name
+    print(); setTimeout(() => { if (!began) { document.title = was; toast(firebaseConfig ? 'Printing did not open. Try your browser’s Print command' : 'Printing works on the live site, not in this preview'); } }, 800); };
 }
 
 /* ---------- profile ---------- */
