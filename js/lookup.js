@@ -2,7 +2,7 @@
 //  data/directory.json  location, division, soccer and track teams, last season's rankings
 //  College Scorecard    published costs and academic measures (US Department of Education)
 //  Wikipedia            the school's U.S. News rank, when the article lists one
-import { academicScore, teamCounts, toCSV, parseCSV, SPRINTS, readMark } from './calc.js';
+import { academicScore, tuitionRate, teamCounts, toCSV, parseCSV, SPRINTS, readMark } from './calc.js';
 function sprintCol(who, k) { return `${who}_${k[0] === 'i' ? 'indoor' : 'outdoor'}_${k.slice(1)}m`; }
 
 let schools = [], byId = new Map(), counts = { sm: 0, sw: 0 };
@@ -49,12 +49,20 @@ export function searchDirectory(q) {
 export const tidy = n => n.replace(/-Main Campus| Main Campus/g, '').replace(/ & /g, '&').replace(/^The /, '')
   .replace(/^(University of (?:California|North Carolina|Wisconsin|Nebraska|Nevada|Massachusetts|Missouri|Michigan|Minnesota|Maryland|South Carolina|Texas|Tennessee|Illinois)|Purdue University|Indiana University|Rutgers University|California State University|Texas A&M University|Southern Illinois University|Miami University|Arizona State University|Colorado State University)-/, '$1, ');
 
+// Average price after grants, by family income. Public colleges report in-state students only.
+export const INCOMES = [['0-30000', 'Up to $30,000'], ['30001-48000', '$30,001 to $48,000'], ['48001-75000', '$48,001 to $75,000'], ['75001-110000', '$75,001 to $110,000'], ['110001-plus', 'Over $110,000']];
+const NET = 'latest.cost.net_price';
+export function safeUrl(u) {
+  u = String(u || '').trim(); if (!u || u === 'NULL') return '';
+  try { const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u.replace(/^\/+/, '')); return x.hostname.includes('.') ? x.href : ''; } catch { return ''; }
+}
 const API = 'https://api.data.gov/ed/collegescorecard/v1/schools';
 const F = ['id', 'school.name', 'school.city', 'school.state', 'school.ownership',
   'latest.cost.tuition.in_state', 'latest.cost.tuition.out_of_state', 'latest.cost.roomboard.oncampus',
   'latest.cost.roomboard.offcampus', 'latest.cost.booksupply', 'latest.cost.otherexpense.oncampus',
   'latest.completion.completion_rate_4yr_150nt', 'latest.student.retention_rate.four_year.full_time',
-  'latest.admissions.sat_scores.average.overall', 'latest.admissions.admission_rate.overall'];
+  'latest.admissions.sat_scores.average.overall', 'latest.admissions.admission_rate.overall', 'school.price_calculator_url',
+  ...['public', 'private'].flatMap(t => INCOMES.map(([k]) => `${NET}.${t}.by_income_level.${k}`))];
 
 // Every bachelor's degree a college awards, with what is reported about its graduates.
 const PROG = 'latest.programs.cip_4_digit';
@@ -78,9 +86,10 @@ export async function programs(schoolId, key) {
 async function scorecard(params, key) {
   const url = API + '?' + new URLSearchParams({ api_key: key || 'DEMO_KEY', fields: F.join(','), ...params });
   let res;
-  try { res = await fetch(url); } catch { throw new Error('College Scorecard could not be reached.'); }
-  if (res.status === 429) throw new Error('College Scorecard has reached its request limit. Add your own free key on the Admin page.');
-  if (res.status === 403 || res.status === 401) throw new Error('College Scorecard did not accept the key on the Admin page.');
+  const halt = m => Object.assign(new Error(m), { halt: true });   // every other lookup would fail the same way
+  try { res = await fetch(url); } catch { throw halt('College Scorecard could not be reached.'); }
+  if (res.status === 429) throw halt(key ? 'College Scorecard has reached its hourly request limit.' : 'College Scorecard has reached its request limit. Add your own free key on the Admin page.');
+  if (res.status === 403 || res.status === 401) throw halt('College Scorecard did not accept the key on the Admin page.');
   if (!res.ok) throw new Error('College Scorecard returned an error (' + res.status + ').');
   return (await res.json()).results || [];
 }
@@ -94,7 +103,9 @@ export function readScorecard(r) {
   const room = n('latest.cost.roomboard.oncampus') ?? n('latest.cost.roomboard.offcampus');
   const m = { grad: n('latest.completion.completion_rate_4yr_150nt'), retention: n('latest.student.retention_rate.four_year.full_time'),
     sat: n('latest.admissions.sat_scores.average.overall'), admit: n('latest.admissions.admission_rate.overall') };
+  const kind = r['school.ownership'] === 1 ? 'public' : 'private', prices = INCOMES.map(([k]) => n(`${NET}.${kind}.by_income_level.${k}`) ?? null);
   return {
+    netPrice: prices.some(v => v != null) ? prices : [], calcUrl: safeUrl(r['school.price_calculator_url']),
     name: tidy(r['school.name'] || ''), city: r['school.city'], state: r['school.state'], isPublic: r['school.ownership'] === 1,
     tuitionIn: n('latest.cost.tuition.in_state'), tuitionOut: n('latest.cost.tuition.out_of_state'),
     room, books: n('latest.cost.booksupply'), other: n('latest.cost.otherexpense.oncampus'),
@@ -136,7 +147,29 @@ export async function details(pick, key) {
   } else notes.push((card.reason?.message || 'This school is not in College Scorecard.') + ' Enter the costs by hand for now.');
   if (seeded) Object.assign(out, { usNews: seeded, usNewsList: 'national universities', usNewsSource: 'U.S. News 2027' });
   else if (rank.status === 'fulfilled' && rank.value) Object.assign(out, rank.value);
-  return { ...out, notes };
+  const error = card.reason || progs.reason || null;
+  return { ...out, notes, error, found: card.status === 'fulfilled' && !!card.value[0] };
+}
+
+// Same text whatever order the fields come back in from the database.
+const steady = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
+
+// What a refresh should change on a saved college. Published facts are replaced. Anything the
+// family entered or changed is left alone. Returns null when nothing is different.
+export function refreshPatch(c, d, homeState) {
+  const p = {}, put = (k, v) => { if (v != null && steady(v) !== steady(c[k] ?? null)) p[k] = v; };
+  if (d.found) {
+    put('city', d.city); put('state', d.state); put('isPublic', d.isPublic); put('tuitionIn', d.tuitionIn); put('tuitionOut', d.tuitionOut);
+    if (c.academicScore == null || c.academicScore === academicScore(c.measures || {})) put('academicScore', d.academicScore);
+    put('measures', d.measures); put('netPrice', d.netPrice); put('calcUrl', d.calcUrl || null);
+    if (c.costSource === 'College Scorecard' && c.combined !== false && d.tuitionIn != null) {
+      const rate = tuitionRate({ ...c, isPublic: d.isPublic, state: d.state }, homeState), old = c.costs || {};
+      put('costs', { tuition: rate === 'in' ? d.tuitionIn : d.tuitionOut ?? d.tuitionIn, housing: d.room ?? old.housing ?? 0, dining: 0, books: d.books ?? old.books ?? 0, other: d.other ?? old.other ?? 0 });
+    }
+  }
+  if (d.programs?.length) put('programs', d.programs);
+  if (d.usNews && !/family/.test(c.usNewsSource || '')) { put('usNews', d.usNews); put('usNewsList', d.usNewsList); put('usNewsSource', d.usNewsSource); }
+  return Object.keys(p).length ? p : null;
 }
 
 /* ---------- rankings file for the Admin page ---------- */

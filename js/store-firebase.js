@@ -99,6 +99,12 @@ export async function saveColleges(sid, list) {
   });
   await b.commit(); return ids;
 }
+// Reads the newest copy and changes only the given fields, so a family's edits made meanwhile are kept.
+export const updateCollege = (sid, cid, change) => S.runTransaction(db, async t => {
+  const ref = doc(db, 'students', sid, 'colleges', cid), d = await t.get(ref); if (!d.exists()) return false;
+  const patch = change(d.data()); if (!patch) return false;
+  t.update(ref, JSON.parse(JSON.stringify(patch))); return true;
+});
 export async function deleteCollege(s, id) {
   const b = writeBatch(db); b.delete(doc(db, 'students', s.id, 'colleges', id));
   s.scholarships.filter(x => x.collegeId === id).forEach(x => b.delete(doc(db, 'students', s.id, 'scholarships', x.id)));

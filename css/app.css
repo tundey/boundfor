@@ -4,6 +4,7 @@
    Green always means an offer or money awarded. */
 :root{color-scheme:light;--navy:#262650;--navy2:#3a3a70;--coral:#ff6b4a;--amber:#ffb020;--slate:#5a6480;--line:#dcdfe9;--soft:#f1f3f8;--green:#17784a;--green2:#4fae7e;--mint:#e2f3ea;--sky:#5b7fd6;--red:#a92b3d;--ink:#1d1e38;--r:10px}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{scroll-padding-top:80px}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 h1,h2,h3,.big{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.12;margin:0;letter-spacing:-.012em}
@@ -81,7 +82,7 @@ section{padding-block:34px}section+section{border-top:1px solid var(--line)}
 .left{text-align:right}.left b{display:block;font:800 22px/1.15 "Red Hat Display"}
 .bar{display:flex;height:16px;border-radius:5px;overflow:hidden;background:var(--soft)}
 .bar i{display:block;min-width:0;border-right:2px solid #fff}.bar i:last-child{border:0}
-.merit{background:var(--green)}.athletic{background:var(--green2)}.external{background:var(--sky)}.rest{background:#cfd4e2}
+.merit{background:var(--green)}.athletic{background:var(--green2)}.grant{background:#a4d9bd}.external{background:var(--sky)}.rest{background:#cfd4e2}
 .key{display:flex;flex-wrap:wrap;gap:5px 18px;font-size:14px;color:var(--slate);margin:0}.key span{display:inline-flex;align-items:center;gap:7px}.key i{width:12px;height:12px;border-radius:3px}
 .empty{background:var(--soft);border-radius:var(--r);padding:30px;display:grid;gap:12px;justify-items:start}
 
@@ -104,6 +105,8 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
 
 .marks dl{display:flex;flex-wrap:wrap;gap:10px 26px;margin:4px 0}.marks dt{font-size:14px;color:var(--slate)}.marks dd{margin:0;font:800 20px/1.2 "Red Hat Display"}.times{display:block;margin-top:8px}
+
+.prices{margin:0;max-width:760px}.prices>div{display:grid;grid-template-columns:180px minmax(0,1fr) 110px;gap:16px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.prices>div:first-child{border:0}.prices dd{margin:0}.prices dd:last-child{text-align:right}
 
 /* deadline line */
 .track{overflow-x:auto;padding:4px 0 12px;margin-bottom:6px;position:relative}.track ol{list-style:none;margin:0;padding:0;display:flex;min-width:100%}
@@ -141,6 +144,7 @@ dialog .actions{justify-content:flex-end}dialog .actions .danger{margin-right:au
  #nav .wrap{height:auto;flex-wrap:wrap;gap:0 10px;padding-top:8px}#nav .logo{margin-right:auto}#nav nav{order:3;width:100%;height:46px;margin:0 -10px;overflow-x:auto}#nav nav a{padding-inline:10px}
  .menu>button{max-width:170px}.fields{grid-template-columns:minmax(0,1fr)}.fields.four{grid-template-columns:repeat(2,minmax(0,1fr))}
  .band svg.path{width:104px;height:88px}.band h1,.band p{max-width:74%}.facts{max-width:none}.years{font-size:14px}.years th,.years td{padding-inline:4px}.sum .big{font-size:17px}
+ .prices>div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.prices .meter{grid-column:1/-1;grid-row:2}
  .drow{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding-top:12px}.drow>:first-child{grid-column:1/-1}
  dialog form{padding:20px}.list thead{display:none}.list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 0}.list td{border:0;padding:3px 0}.list td:last-child{text-align:left;grid-column:1/-1}.list td[data-l]:not(:empty)::before{content:attr(data-l) " ";color:var(--slate)}
  .cmp th:first-child{width:112px}

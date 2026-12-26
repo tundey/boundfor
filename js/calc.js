@@ -30,6 +30,11 @@ export function awardsFor(college, scholarships) {
   return { school, external, all: [...school, ...external] };
 }
 
+// Aid from the award letter, saved on the college: [{ id, kind, name, years }].
+// Grants are never repaid, so they lower the price. Loans and work-study only help pay it.
+export const AID = { grant: 'Grant', loan: 'Loan', work: 'Work-study' };
+const aidSum = (college, kind, year) => (college.aid || []).filter(a => a.kind === kind).reduce((t, a) => t + awardYears(a)[year], 0);
+
 // One year of costs. year is 0 for freshman year. growth is a percent, e.g. 3.
 export function yearBreakdown(college, scholarships, year = 0, growth = 0) {
   const { school, external } = awardsFor(college, scholarships);
@@ -37,9 +42,10 @@ export function yearBreakdown(college, scholarships, year = 0, growth = 0) {
     .reduce((t, s) => t + awardYears(s)[year], 0);
   const cost = Math.round(totalCost(college) * Math.pow(1 + num(growth) / 100, year));
   const merit = sum(school, 'merit'), athletic = sum(school, 'athletic'), ext = sum(external);
-  const awards = merit + athletic + ext;
-  return { cost, merit, athletic, external: ext, awards,
-    left: Math.max(0, cost - awards), extra: Math.max(0, awards - cost) };
+  const grants = aidSum(college, 'grant', year), loans = aidSum(college, 'loan', year), work = aidSum(college, 'work', year);
+  const awards = merit + athletic + ext + grants, left = Math.max(0, cost - awards);
+  return { cost, merit, athletic, external: ext, grants, awards, left, extra: Math.max(0, awards - cost),
+    loans, work, cash: Math.max(0, left - loans - work) };
 }
 export function fourYears(college, scholarships, growth = 0) {
   const years = [0, 1, 2, 3].map(y => yearBreakdown(college, scholarships, y, growth));
