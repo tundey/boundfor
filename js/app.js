@@ -325,14 +325,18 @@ const andList = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-
 const schoolOf = c => c.schoolId && L.school(c.schoolId);
 const dueOf = (s, list) => [...list.flatMap(c => K.deadlines(s, c, schoolOf(c), today())), ...(list === s.colleges ? K.stateAid(s, today(), STATES.find(([k]) => k === s.state)?.[1]) : [])];
 const ahead = (s, list) => dueOf(s, list).filter(x => !x.done && x.date >= today());
-// Saves deadlines as a calendar file. A parent may have several students, so each title starts with the student's name.
+// Saves deadlines as a calendar file, one event a day. A parent may have several students, so titles and deadlines start with the student's name.
 function calendarForm(sets) {
   const names = sets.map(([s]) => first(s)), who = s => names.filter(n => n === first(s)).length > 1 ? s.name : first(s), site = store.demo ? '' : location.origin + location.pathname;
-  const events = sets.flatMap(([s, list]) => ahead(s, list).map(x => ({ id: `${s.id}-${x.college.id || 'student'}-${x.key}`, date: x.date, title: `${isStudent() ? '' : who(s) + ': '}${x.name}${x.college.name ? ', ' + x.college.name : ''}`,
-    note: `Check the date with ${x.college.name || 'your state aid office'}.${site ? `\n${site}#${x.college.id ? 'college-' + x.college.id : 'dashboard'}` : ''}` }))).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
-  form({ title: 'Add deadlines to your calendar', save: 'Download calendar file', body: `<ul class="callist">${events.map(e => `<li><time datetime="${e.date}">${day(e.date)}</time><span>${esc(e.title)}</span></li>`).join('')}</ul>
+  const all = sets.flatMap(([s, list]) => ahead(s, list).map(x => ({ date: x.date, who: who(s), college: x.college, text: `${isStudent() ? '' : who(s) + ': '}${x.name}${x.college.name ? ', ' + x.college.name : ''}` })));
+  const scope = sets.map(([s, list]) => s.id + (list === s.colleges ? '' : '-' + list[0].id)).sort().join('-');   // the same page replaces its own events, not another page's
+  const events = [...new Set(all.map(x => x.date))].sort().map(date => {
+    const due = all.filter(x => x.date === date).sort((a, b) => a.text.localeCompare(b.text)), many = due.length > 1, c = due[0].college;
+    return { id: `${scope}-${date}`, date, due: many ? due.map(x => x.text) : [], title: many ? `${isStudent() ? '' : andList([...new Set(due.map(x => x.who))]) + ': '}${due.length} deadlines` : due[0].text,
+      note: `${many ? due.map(x => '- ' + x.text).join('\n') + '\n\nCheck each date with the college.' : `Check the date with ${c.name || 'your state aid office'}.`}${site ? `\n${site}#${!many && c.id ? 'college-' + c.id : 'dashboard'}` : ''}` }; });
+  form({ title: 'Add deadlines to your calendar', save: 'Download calendar file', body: `<ul class="callist">${events.map(e => `<li><time datetime="${e.date}">${day(e.date)}</time><div>${esc(e.title)}${e.due.length ? `<ul>${e.due.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div></li>`).join('')}</ul>
     <label>Remind me<select name="r">${[['7,1', '1 week before and 1 day before'], ['7', '1 week before'], ['3', '3 days before'], ['1', '1 day before'], ['', 'No reminders']].map(([v, t]) => opt(v, t, '7,1')).join('')}</select></label>
-    <div class="small muted howto"><p><b>Apple or Outlook:</b> open the file and add the events. Outlook keeps only the first reminder.</p><p><b>Google:</b> on a computer, open Google Calendar, then Settings, then Import &amp; export. Google may skip these reminders, so turn on notifications for that calendar first.</p><p>This is a copy. If a date changes here, download the file again.</p></div>`,
+    <div class="small muted howto"><p><b>Apple or Outlook:</b> open the file and add the events. Outlook keeps only the first reminder.</p><p><b>Google:</b> on a computer, open Google Calendar, then Settings, then Import &amp; export. Google may skip these reminders, so turn on notifications for that calendar first.</p><p>Deadlines on the same day share one event, listed in its description. This is a copy, so if a date changes here, delete the old event and download the file again.</p></div>`,
     onSave: async v => download(`boundfor-deadlines-${today()}.ics`, K.calendarFile(events, v.r ? v.r.split(',').map(Number) : []), 'text/calendar') });
 }
 function nextLine(s) {
