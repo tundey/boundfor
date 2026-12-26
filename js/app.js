@@ -87,13 +87,20 @@ let turn = 0;   // when two saves overlap, only the latest one redraws, so nothi
 async function reload(msg) { const mine = ++turn, list = await loadStudents(); if (mine === turn) { students = list; await route(); } if (msg) toast(msg); }
 
 /* ---------- navigation ---------- */
+// The picture on the person's own Google account, over their initials. It is never saved, and the initials show if it cannot load.
+function face() {
+  const words = (me.name || '').trim().split(/\s+/), letters = [words[0], words.length > 1 ? words.at(-1) : ''].map(w => [...(w || '')][0] || '').join('').toUpperCase();
+  let pic = ''; try { const u = new URL(user.photoURL); if (u.protocol === 'https:' && u.hostname.endsWith('.googleusercontent.com')) pic = u.href; } catch { /* no picture */ }
+  return `<span class="face" aria-hidden="true">${esc(letters)}${pic ? `<img src="${esc(pic)}" alt="" width="32" height="32" referrerpolicy="no-referrer">` : ''}</span>`;
+}
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
   const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true"><span>${esc(me.name)}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
   pinNav();
+  const pic = $('.face img', nav); if (pic) pic.onerror = () => pic.remove();
   const b = $('.menu>button', nav), m = $('.menu div', nav);
   b.onclick = () => { m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden); };
   if ($('.inst', nav)) $('.inst', nav).onclick = () => { m.hidden = true; installApp(); };
@@ -177,7 +184,7 @@ const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
   <p>It never sees your Google password. It does not ask for grades, test scores, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
   <h2>Who can see it</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open, change and delete every record, to run the app, fix problems and answer requests.</li></ul>
   <p>Other families cannot see it. There are no ads and no tracking, and your data is not sold.</p>
-  <h2>Where it is</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
+  <h2>Where it is</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>Your Google picture</b>, if you have one, shows next to your name in the menu. It loads from Google each time. Only you see it, and BoundFor does not save it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
   <p>Like any website, these services can see the internet address of the device you use.</p>
   <h2>Getting a copy, or deleting it</h2><p>Your Profile page has both. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
   <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too. If you can’t sign in, write and an administrator will delete your data for you.</p>
