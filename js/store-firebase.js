@@ -85,6 +85,27 @@ export async function newCode(s) {
   b.update(doc(db, 'students', s.id), { code }); b.set(doc(db, 'codes', code), { studentId: s.id }); b.delete(doc(db, 'codes', s.code));
   await b.commit();
 }
+// Deletes the signed-in person's account. planLeave in calc.js decides what happens to each student.
+export async function deleteAccount(plan) {
+  if (!firebaseConfig.emulator) {   // Firebase asks for a recent sign-in. This comes first, so stopping here changes nothing
+    try { await A.reauthenticateWithPopup(me(), new A.GoogleAuthProvider()); }
+    catch (e) {
+      const why = { 'auth/popup-closed-by-user': 'The Google window was closed. Nothing was deleted.', 'auth/cancelled-popup-request': 'The Google window was closed. Nothing was deleted.', 'auth/user-mismatch': `Choose ${me().email} in the Google window. Nothing was deleted.`, 'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site and try again. Nothing was deleted.' }[e.code];
+      throw why ? new Error(why) : e;
+    }
+  }
+  const uid = me().uid, email = me().email.toLowerCase();
+  for (const { student: s, action, next } of plan(await listStudents(), uid)) {
+    if (action === 'delete') await deleteStudent(s);
+    else await updateDoc(doc(db, 'students', s.id), { parentUids: arrayRemove(uid), ['parentNames.' + uid]: S.deleteField(), ...(next ? { createdBy: next } : {}) });
+  }
+  await deleteDoc(doc(db, 'users', uid));
+  if (await isAdmin()) await deleteDoc(doc(db, 'admins', email));
+  await A.deleteUser(me());
+  try { sessionStorage.setItem('bf-deleted', '1'); } catch { /* only a message */ }
+  try { await S.terminate(db); await S.clearIndexedDbPersistence(db); } catch (e) { console.warn(e); }
+  location.replace(location.pathname);
+}
 export async function deleteStudent(s) {
   const b = writeBatch(db);
   s.colleges.forEach(c => b.delete(doc(db, 'students', s.id, 'colleges', c.id)));

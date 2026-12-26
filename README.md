@@ -77,13 +77,14 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 ## Who can see what
 
 - A student and the parents linked to them can see and edit that student's records.
-- A code works only for someone who has signed in. Replace it at any time from the student's dashboard.
+- A code works only for someone who has signed in. Replace it at any time. Students do that on their Profile page, parents on the student's dashboard.
 - Only the student, or the parent who created the record, can delete it or remove another parent. Any parent can leave.
 - Administrators can see and change every record.
 
 ## Files
 
-- Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent` or `?preview=student`
+- People can export their own data as an Excel file, and delete their account, on the Profile page. Parents delete a single student there too. A student's record goes with them. A parent's students stay if anyone else is linked. Backup files made earlier still hold the deleted records, and importing one brings them back, so delete old backups.
+- Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent`, or `?preview=maya`, `jordan` or `avery` for one of the sample students
 - `js/app.js` pages, `calc.js` money and ratings, `lookup.js` school details, `store-firebase.js` database, `store-demo.js` sample data
 - `firestore.rules` privacy rules
 - `tests/` run `node --test tests/calc.test.mjs`. `rules.test.mjs` has its own instructions at the top.

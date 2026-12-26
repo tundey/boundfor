@@ -141,6 +141,7 @@ export function deadlines(student, college, school, today) {
   if (!taken && !hasOwnAid(college)) for (const [i, [forms, dates]] of (school?.ad || [['F', {}]]).entries()) {
     const key = 'aid' + (i || ''), md = dates[round] || dates.RD; add(key, FORMS[forms], current && md ? iso(md, year) : '', done[key], 'aid'); }
   if (isOpenOffer(college) && !taken) add('reply', 'Reply to offer', `${year}-05-01`, college.status === 'accepted' || done.reply, 'usual');
+  if (college.status === 'accepted' && college.steps?.moveIn) out.push({ key: 'movein', name: 'Move-in day', date: college.steps.moveIn, done: college.steps.moveIn < today, source: 'step', college });
   for (const x of nextSteps(student, college, school, today)) if (x.date && !x.linked) out.push({ key: 'step-' + x.key, name: x.short, date: x.date, done: x.done, source: 'step', college });
   for (const o of own) if (o.date) out.push({ key: o.id, name: o.name, date: o.date, done: !!o.done, source: 'family', college });
   return out;
@@ -168,11 +169,26 @@ export function nextSteps(student, college, school, today) {
   if (others.length) list.push({ key: 'others', name: 'Turn down the other colleges', hint: open.length ? 'This frees the place for another student' : '', date: '', done: !open.length, auto: true, open });
   return [...list, ...own.map(o => ({ key: o.id, name: o.name, short: o.name, hint: '', date: o.date || '', done: !!o.done, own: true }))];
 }
+// The college a student is all set for: accepted, with every step done. Null while anything is left.
+export function allSet(student, schoolOf, today) {
+  const c = (student.colleges || []).find(c => c.status === 'accepted'), l = c ? nextSteps(student, c, schoolOf(c), today) : [];
+  return l.length && l.every(x => x.done) ? c : null;
+}
 // What to save when a step is ticked. Works from the latest copy, so two people can tick at once.
 export function tickStep(college, step, done) {
   if (step.linked) return { dates: { ...college.dates, own: (college.dates?.own || []).map(o => o.id === step.linked ? { ...o, done } : o) } };
   const st = college.steps || {};
   return { steps: step.own ? { ...st, own: (st.own || []).map(o => o.id === step.key ? { ...o, done } : o) } : { ...st, done: { ...st.done, [step.key]: done } } };
+}
+
+// What deleting an account does to each student. A student's own record goes with them. A parent only leaves,
+// unless nobody else is linked. next is the parent who takes over as creator.
+export function planLeave(students, uid) {
+  return students.map(s => {
+    const others = (s.parentUids || []).filter(u => u !== uid);
+    if (s.studentUid === uid || (!others.length && !s.studentUid)) return { student: s, action: 'delete' };
+    return { student: s, action: 'leave', next: s.createdBy === uid && others.length ? others[0] : '' };
+  });
 }
 
 export const FORMS = { F: 'FAFSA', C: 'CSS Profile', FC: 'FAFSA and CSS Profile', O: 'Financial aid forms' };
@@ -255,7 +271,7 @@ export const showCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
 export function toCSV(rows) {
   return rows.map(r => r.map(v => {
     let s = v == null ? '' : String(v);
-    if (/^[=+@\t]/.test(s)) s = "'" + s;                  // keep spreadsheets from running it
+    if (/^[=+@\t]|^-(?![\d.]+$)/.test(s)) s = "'" + s;                  // keep spreadsheets from running it
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(',')).join('\r\n');
 }

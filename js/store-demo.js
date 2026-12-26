@@ -8,7 +8,7 @@ const col = (cid, schoolId, name, city, state, status, dateApplied, dateOffered,
 const award = (name, source, type, years, collegeId = '') => ({ id: id(), name, source, type, years, collegeId });
 
 const db = {
-  users: {}, admins: ['sample@boundfor.app'], settings: { growth: 3, year: '2027-28' }, ranks: null,
+  users: {}, admins: ['sample@boundfor.app', 'robin@example.com'], settings: { growth: 3, year: '2027-28' }, ranks: null,
   students: [
     { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', major: '5138', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1', createdBy: 'p1',
       colleges: [
@@ -24,15 +24,32 @@ const db = {
       colleges: [
         col('c6', 199193, 'North Carolina State University at Raleigh', 'Raleigh', 'NC', 'accepted', '2026-10-15', '2026-12-09', true, costs(33700, 14300, 1100, 3600), 82, { dates: { own: [{ id: 'j1', name: 'Housing application', date: '2027-02-15', done: false }] }, sprints: { m: { season: '2026', i60: 6.74, i200: 21.38, o100: 10.41, o200: 20.95 } }, programs: [{ c: '1107', t: 'Computer Science', n: 420, p: 104000, y: 4, d: 19500 }],  usNews: 73, usNewsList: 'national universities', usNewsSource: 'U.S. News 2027' }),
         col('c7', 232186, 'George Mason University', 'Fairfax', 'VA', 'offered', '2026-10-20', '2026-12-01', true, costs(39600, 14900, 1300, 4300), 67, { programs: [{ c: '1107', t: 'Computer Science', n: 510, p: 96000, y: 4, d: 20000 }] })],
-      scholarships: [award('Goodnight merit award', 'school', 'merit', [12000, 12000, 12000, 12000], 'c6'), award('Soccer award', 'school', 'athletic', [9000, 9000, 9000, 9000], 'c7'), award('Rotary youth scholarship', 'external', 'merit', [2000, 0, 0, 0])] }]
+      scholarships: [award('Goodnight merit award', 'school', 'merit', [12000, 12000, 12000, 12000], 'c6'), award('Soccer award', 'school', 'athletic', [9000, 9000, 9000, 9000], 'c7'), award('Rotary youth scholarship', 'external', 'merit', [2000, 0, 0, 0])] },
+    // Avery has finished everything, so the dashboard shows its final state.
+    { id: 'avery', name: 'Avery Ellis', email: 'avery@example.com', city: 'Columbia', state: 'MD', side: 'm', major: '2601', gradYear: '2027', code: 'AVRY5T9N', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's3', createdBy: 'p1', aidDone: true,
+      colleges: [
+        col('c8', 163268, 'University of Maryland, Baltimore County', 'Baltimore', 'MD', 'accepted', '2026-10-24', '2026-12-02', true, costs(13200, 14700, 1200, 3300), 74, { steps: { moveIn: '2027-08-25', done: { deposit: true, awards: true, housing: true, orientation: true, health: true, transcript: true, scores: true }, dates: { deposit: '2026-12-15', housing: '2026-12-18' }, skip: {}, own: [] },
+          aid: [{ id: 'a5', kind: 'grant', name: 'College grant', years: [3000, 3000, 3000, 3000] }], contacts: [{ id: 'k3', name: 'Taylor Brooks', area: 'Admissions', title: 'Admissions counselor', email: 'admissions@example.com', phone: '', last: '2026-12-15', note: 'Confirmed the deposit arrived.' }, { id: 'k4', name: 'Morgan Lee', area: 'Other', title: 'Housing office', email: 'housing@example.com', phone: '(555) 010-0177', last: '', note: '' }], programs: [{ c: '2601', t: 'Biology', n: 330, p: 52000, y: 4, d: 19000 }] }),
+        col('c9', 163851, 'Salisbury University', 'Salisbury', 'MD', 'declined', '2026-10-24', '2026-12-05', true, costs(10800, 13900, 1200, 3300), 60)],
+      scholarships: [award('Merit scholarship', 'school', 'merit', [6000, 6000, 6000, 6000], 'c8'), award('Library volunteer award', 'external', 'merit', [1000, 0, 0, 0])] }]
 };
+const SAMPLE = clone(db.students);
+const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], avery: ['s3', 'Avery Ellis'] };
+const gone = new Set();   // people who deleted their account
 let user = null, tell = () => {};
 export const demo = true;
 export const onUser = fn => { tell = fn; fn(user); };
 export async function signIn(as = 'parent') {
-  const p = as === 'parent';
-  user = { uid: p ? 'p1' : as === 'student' ? 's1' : 'n' + id(), email: 'sample@boundfor.app', displayName: p ? 'Sam Ellis' : as === 'student' ? 'Maya Ellis' : 'New Person' };
-  if (as !== 'new') db.users[user.uid] ??= { role: as, name: user.displayName, city: 'Columbia', state: 'MD', email: user.email };
+  if (as === 'student') as = 'maya';
+  const [uid, displayName] = PEOPLE[as] || ['n' + id(), 'New Person'];
+  user = { uid, email: uid[0] === 's' ? as + '@example.com' : 'sample@boundfor.app', displayName };
+  // Someone who deleted their account comes back when they are previewed again.
+  if (PEOPLE[as] && !db.users[uid]) for (const o of SAMPLE) { const now = db.students.find(s => s.id === o.id);
+    if (as === o.id && !now) db.students.push(clone(o));
+    else if (as === 'parent' && now && gone.has(uid) && !now.parentUids.includes(uid)) { now.parentUids.unshift(uid); now.parentNames[uid] = displayName; } }
+  gone.delete(uid);
+  const s = db.students.find(s => s.id === as); if (s) s.studentUid = uid;   // Jordan has no sign-in until someone previews as him, so his code can be tried on the sign-up form
+  if (as !== 'new') db.users[user.uid] ??= { role: as === 'parent' ? 'parent' : 'student', name: user.displayName, city: 'Columbia', state: 'MD', email: user.email };
   tell(user);
 }
 export const signOut = async () => { user = null; tell(null); };
@@ -53,6 +70,11 @@ export async function linkByCode(raw, name) { const s = byCode(raw); if (!s.pare
 export async function claimByCode(raw) { const s = byCode(raw); if (s.studentUid) throw new Error('That student already has a sign-in. Ask your family to check the code.'); s.studentUid = user.uid; return s.id; }
 export const unlinkParent = async (sid, uid) => { const s = get(sid); s.parentUids = s.parentUids.filter(u => u !== uid); delete s.parentNames[uid]; };
 export const newCode = async s => { get(s.id).code = makeCode(); };
+export async function deleteAccount(plan) {
+  for (const { student: s, action, next } of plan(await listStudents(), user.uid)) {
+    if (action === 'delete') await deleteStudent(s); else { await unlinkParent(s.id, user.uid); if (next) get(s.id).createdBy = next; } }
+  delete db.users[user.uid]; gone.add(user.uid); await signOut();
+}
 export const deleteStudent = async s => { db.students = db.students.filter(x => x.id !== s.id); };
 const put = (list, x) => { x = clone(x); if (!x.id) x.id = id(); const i = list.findIndex(y => y.id === x.id); i < 0 ? list.push(x) : list[i] = x; return x.id; };
 export const saveColleges = async (sid, l) => l.map(c => put(get(sid).colleges, c));

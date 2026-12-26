@@ -3,12 +3,13 @@ import * as K from './calc.js';
 import * as L from './lookup.js';
 import { majorName, hasMajor } from './majors.js';
 import { majorField } from './combo.js';
+import { workbook } from './xlsx.js';
 import * as I from './install.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
 document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a>`;
 if (firebaseConfig) I.startWorker();
-// ?preview=parent or ?preview=student opens the live site with a sample family. No account, nothing saved.
-const look = firebaseConfig && ['parent', 'student'].find(r => r === new URLSearchParams(location.search).get('preview'));
+// ?preview=parent, maya, jordan or avery opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya.
+const look = firebaseConfig && ['parent', 'maya', 'jordan', 'avery', 'student'].find(r => r === new URLSearchParams(location.search).get('preview'));
 const source = await (firebaseConfig && !look ? import('./store-firebase.js') : import('./store-demo.js')).catch(e => {
   document.getElementById('page').innerHTML = '<p class="loading">BoundFor could not reach Firebase. Check your connection and reload the page.</p>'; throw e; });
 // Changes need a connection. Without this check a save would wait silently until one returned.
@@ -97,7 +98,7 @@ addEventListener('resize', pinNav);
 // Out of the sample family: to Google sign-in on the live site, or to the sign-up form in the demo build.
 const leave = () => { if (look) location.href = location.pathname; else { store.signIn('new'); scrollTo(0, 0); } };
 const lookAround = as => { if (store.demo) store.signIn(as); else location.href = location.pathname + '?preview=' + as; };
-const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><div class="actions"><button type="button" data-as="parent">Preview as a parent</button><button type="button" data-as="student">Preview as a student</button></div></div>`;
+const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><ul class="who">${[['parent', 'Sam, a parent', 'Follows all three students'], ['maya', 'Maya, a student', 'Choosing between three offers'], ['jordan', 'Jordan, a student', 'Accepted an offer, with steps left to do'], ['avery', 'Avery, a student', 'All set for college']].map(([k, n, t]) => `<li><button type="button" data-as="${k}">${n}<small>${t}</small></button></li>`).join('')}</ul></div>`;
 addEventListener('click', e => { const m = $('.menu div'); if (m && !m.hidden && !e.target.closest('.menu')) m.hidden = true; });
 addEventListener('keydown', e => { const m = $('.menu div'); if (e.key === 'Escape' && m) m.hidden = true; });
 
@@ -204,19 +205,29 @@ function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" s
 /* ---------- dashboards ---------- */
 function headline(s) {
   const yes = s.colleges.find(c => c.status === 'accepted'), offers = s.colleges.filter(K.isOpenOffer).length;
-  if (yes) return `${first(s)} is bound for ${yes.name}`;
+  if (yes) return `${first(s)} is ${setFor(s) ? 'all set' : 'bound'} for ${yes.name}`;
   if (offers > 1) return `${first(s)} has ${offers} offers to choose from`;
   if (offers === 1) return `${first(s)} has an offer`;
   return s.colleges.some(c => ['applied', 'waitlisted'].includes(c.status)) ? `${first(s)} is waiting to hear back` : s.colleges.length ? `${first(s)} is getting ready to apply` : `Where is ${first(s)} bound?`;
 }
+const setFor = s => K.allSet(s, schoolOf, today());
+const deciding = () => students.find(s => !setFor(s)) || students[0];
+const moveLine = c => { const d = c.steps?.moveIn; return d ? `<b>Move-in day:</b> ${day(d)}${d >= today() ? ` (${K.awayText(K.dayGap(today(), d))})` : ''}` : ''; };
 const factsOf = s => { const o = s.colleges.filter(K.hasOffer).length, a = s.scholarships.reduce((t, x) => t + K.awardTotal(x), 0);
   return `<ul class="facts"><li><b>${s.colleges.filter(c => c.status !== 'planning').length}</b> applied</li><li><b>${o}</b> offered</li><li><b>${money(a)}</b> in scholarships</li></ul>`; };
 
+// An accepted offer comes before all set, so nothing shows until the first yes.
+function yesLine() {
+  const yes = students.filter(s => s.colleges.some(c => c.status === 'accepted')).length, set = students.filter(setFor).length;
+  return !yes ? '' : ` ${plural(yes, 'offer')} accepted${set ? `, and ${plural(set, 'student')} ${set === 1 ? 'is' : 'are'} all set` : ''}.`;
+}
 function parentPage() {
   page.innerHTML = `<div class="band"><div class="wrap">${pathArt(students.flatMap(s => s.colleges))}<h1>${students.length ? 'Your students' : 'Add your first student'}</h1>
-  <p>${students.length ? `${plural(students.length, 'student')}, ${plural(students.reduce((t, s) => t + s.colleges.filter(c => c.status !== 'planning').length, 0), 'application')} and ${plural(students.reduce((t, s) => t + s.colleges.filter(K.hasOffer).length, 0), 'offer')} so far.` : 'Create an account for your student, or link to one that already exists.'}</p>
+  <p>${students.length ? `${plural(students.length, 'student')}, ${plural(students.reduce((t, s) => t + s.colleges.filter(c => c.status !== 'planning').length, 0), 'application')} and ${plural(students.reduce((t, s) => t + s.colleges.filter(K.hasOffer).length, 0), 'offer')} so far.${yesLine()}` : 'Create an account for your student, or link to one that already exists.'}</p>
   <div class="actions"><button class="go" id="new">Create a student</button><button id="link">Link with a code</button>${students.some(s => ahead(s, s.colleges).length) ? '<button id="cal">Add deadlines to calendar</button>' : ''}</div></div></div>
-  <div class="wrap">${students.map(s => { const list = order(s.colleges.filter(K.isOpenOffer), s);
+  <div class="wrap">${[...students].sort((a, b) => !!setFor(a) - !!setFor(b)).map(s => { const list = order(s.colleges.filter(K.isOpenOffer), s), done = setFor(s);
+    if (done) { const b = K.yearBreakdown(done, s.scholarships); return `<section><div class="head"><div><h2>${esc(headline(s))}</h2><p class="muted">${esc(s.name)}, ${esc(place(s))}${s.gradYear ? ', class of ' + esc(s.gradYear) : ''}${majorText(s) ? ', ' + esc(majorText(s)) : ''}</p></div><a class="btn" href="#student-${esc(s.id)}">Open ${esc(first(s))}’s dashboard</a></div>
+      <p style="margin-top:12px">Every step is done.${K.hasCosts(done) ? ` <b>${money(b.left)}</b> left to pay freshman year.` : ''}</p>${moveLine(done) ? `<p style="margin-top:6px">${moveLine(done)}</p>` : ''}</section>`; }
     return `<section><div class="head"><div><h2>${esc(headline(s))}</h2><p class="muted">${esc(s.name)}, ${esc(place(s))}${s.gradYear ? ', class of ' + esc(s.gradYear) : ''}${majorText(s) ? ', ' + esc(majorText(s)) : ''}</p></div><a class="btn" href="#student-${esc(s.id)}">Open ${esc(first(s))}’s dashboard</a></div>
     ${factsOf(s)}${nextLine(s)}${stepsLine(s)}<div style="height:16px"></div>${list.length ? `<ul class="rows">${list.map(c => collegeRow(s, c)).join('')}</ul>` : `<p class="muted">No offers yet. Offers show here with what is left to pay.</p>`}
     <p class="small muted" style="margin-top:12px">Student code <b>${K.showCode(s.code)}</b>. Another parent can use it to link to ${esc(first(s))}.</p></section>`; }).join('')}${students.some(s => s.colleges.length) ? `<section>${KEY}</section>` : ''}</div>`;
@@ -232,27 +243,53 @@ function collegeRow(s, c) {
   <div class="left">${known ? `<b>${money(b.left)}</b><span class="small muted">left to pay</span>` : `<a href="#college-${esc(c.id)}">Add costs</a>`}</div></li>`;
 }
 
-function studentPage(s) {
-  const ext = s.scholarships.filter(x => x.source === 'external');
-  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${factsOf(s)}
-  <div class="actions"><button class="go" id="add">Add a college</button><button id="award">Add a scholarship</button></div></div></div>
-  <div class="wrap">${stepsSection(s, s.colleges.find(c => c.status === 'accepted'))}${s.colleges.length ? timeline(s, s.colleges) : ''}<section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
-  ${s.colleges.length ? `<ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>
-  <section><div class="cols"><div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>
-  <div><h2 style="margin-bottom:14px">Family access</h2><p class="muted small">Student code</p><p class="code">${K.showCode(s.code)}</p><p class="small muted" style="margin:10px 0">A parent signs in, picks “Link with a code” and enters this. Share it only with family.</p>
+// The four-year cost table, on the college page and in the finished view.
+function yearsTable(s, c) {
+  const four = K.fourYears(c, s.scholarships, growth());
+  return `<div class="scroll"><table class="years"><thead><tr><th>Year</th><th>Cost</th><th>Awards</th><th>Left to pay</th>${four.total.loans ? '<th>Loans</th>' : ''}</tr></thead><tbody>${four.years.map((y, i) => `<tr><td>${['Freshman', 'Sophomore', 'Junior', 'Senior'][i]}</td><td>${money(y.cost)}</td><td class="minus">${money(y.awards)}</td><td>${money(y.left)}</td>${four.total.loans ? `<td>${money(y.loans)}</td>` : ''}</tr>`).join('')}<tr class="sum"><td>Total</td><td>${money(four.total.cost)}</td><td>${money(four.total.awards)}</td><td class="big">${money(four.total.left)}</td>${four.total.loans ? `<td>${money(four.total.loans)}</td>` : ''}</tr></tbody></table></div>`;
+}
+// Shown in place of the colleges and checklist once every step is done. Unticking a step or undoing the acceptance brings those back.
+function finishedView(s, c) {
+  const { all } = K.awardsFor(c, s.scholarships), rest = order(s.colleges.filter(x => x.id !== c.id), s), n = stepsOf(s, c).length;
+  return `<section><div class="head"><div><h2>The four-year plan</h2><p class="muted small">Assumes costs rise ${growth()}% a year and every award is renewed as entered.</p></div><a class="btn" href="#college-${esc(c.id)}">Open college page</a></div>${K.hasCosts(c) ? yearsTable(s, c) : '<p class="muted">No costs entered yet. Add them on the college page.</p>'}</section>
+  <section><h2 style="margin-bottom:10px">Scholarships</h2>${all.length ? awardTable(all) : '<p class="muted">None entered.</p>'}${(c.aid || []).length ? '<p class="small muted" style="margin-top:10px">Grants, loans and work-study from the award letter are on the college page.</p>' : ''}</section>
+  ${(c.contacts || []).length ? contactSection(c, 'Contacts') : ''}${ahead(s, [c]).length ? timeline(s, [c], true) : ''}
+  <section class="folds"><details data-fold="steps"${folds.has('steps') ? ' open' : ''}><summary>Completed steps (${n})</summary>${stepsSection(s, c, true)}</details>
+  <details data-fold="rest"${folds.has('rest') ? ' open' : ''}><summary>Other colleges (${rest.length})</summary>${rest.length ? `<ul class="rows">${rest.map(x => collegeRow(s, x)).join('')}</ul>` : ''}<div class="actions" style="margin-top:14px"><button id="add">Add a college</button></div></details></section>`;
+}
+const folds = new Set();   // which folded sections are open, kept while the page redraws
+function moveForm(s, c) {
+  const now = c.steps?.moveIn || '', save = d => store.updateCollege(s.id, c.id, x => ({ steps: { ...x.steps, moveIn: d } }));
+  form({ title: 'Move-in day', body: `<label>Date<input type="date" name="d" required value="${esc(now)}"></label><p class="small muted">${esc(c.name)} sends this with housing details. It also shows in the calendar file.</p>`, onSave: async v => { await save(v.d); await reload('Move-in day saved'); },
+    danger: now && 'Remove date', onDanger: async () => { await save(''); await reload('Move-in day removed'); } });
+}
+
+// Who can see a student. Parents find it on the student's dashboard, students on their own Profile page.
+const familyAccess = s => `<div style="max-width:560px"><h2 style="margin-bottom:14px">Family access</h2><p class="muted small">${isStudent() ? 'Your student code' : 'Student code'}</p><p class="code">${K.showCode(s.code)}</p><p class="small muted" style="margin:10px 0">A parent signs in, picks “Link with a code” and enters this. Share it only with family.</p>
   <div class="actions"><button id="copy">Copy code</button><button id="fresh" class="text">Replace code</button></div>
   <ul class="rows" style="margin-top:14px">${s.parentUids.map(u => `<li style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0"><span>${esc(s.parentNames?.[u] || 'Parent')}</span>${u === user.uid || K.canManage(s, user.uid) ? `<button class="text" data-drop="${esc(u)}">Remove</button>` : ''}</li>`).join('') || '<li class="muted small">No parents linked yet.</li>'}</ul>
-  ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div></div></section>
-  ${K.canManage(s, user.uid) ? `<section class="zone"><div><h2>Delete ${isStudent() ? 'my' : esc(first(s)) + '’s'} records</h2><p class="muted small">Removes every college, cost and scholarship for ${esc(s.name)}, for everyone linked. This cannot be undone.</p></div><button class="danger" id="wipe">Delete student</button></section>` : ''}</div>`;
-  wireSteps(s, s.colleges.find(c => c.status === 'accepted')); showToday(); if ($('#cal')) $('#cal').onclick = () => calendarForm([[s, s.colleges]]);
-  if ($('#stateaid')) $('#stateaid').onclick = async e => { e.target.disabled = true; try { await store.saveStateAid(s.id, !s.aidDone); await reload('Deadlines saved'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
-  if ($('#wipe')) $('#wipe').onclick = () => deleteForm(s);
-  $('#major').onclick = () => form({ title: 'Intended major', body: majorField(s.major) + '<p class="small muted">College pages and Compare show what is published for this major.</p>', onSave: async v => { await store.updateStudent(s.id, { ...s, major: v.major }); await reload('Major saved'); } });
-  $('#add').onclick = () => collegeForm(s); $('#award').onclick = () => awardForm(s); wireAwards(s);
-  if ($('#edit')) $('#edit').onclick = () => studentForm(s);
+  ${isStudent() ? '' : `<div class="actions" style="margin-top:10px"><button id="edit">Edit ${esc(first(s))}’s details</button></div>`}</div>`;
+function wireFamily(s) {
   $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(K.showCode(s.code)); toast('Code copied'); } catch { toast('Your code is ' + K.showCode(s.code)); } };
   $('#fresh').onclick = () => ask('Replace this code?', 'The old code stops working right away. Parents already linked keep their access.', 'Replace code', async () => { await store.newCode(s); await reload('Code replaced'); });
   page.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { const u = b.dataset.drop, self = u === user.uid; ask(self ? 'Remove yourself?' : 'Remove this parent?', self ? `You will no longer see ${esc(s.name)}. You can link again with the student code.${s.createdBy === u ? ' You created this record, so while you are not linked only the student can delete it.' : ''}` : `${esc(s.parentNames?.[u] || 'This parent')} will no longer see ${esc(s.name)}. Replace the student code too if they should not link again.`, 'Remove', async () => { await store.unlinkParent(s.id, u); if (self) go('dashboard'); await reload('Parent removed'); }); });
+}
+
+function studentPage(s) {
+  const done = setFor(s);
+  const ext = s.scholarships.filter(x => x.source === 'external');
+  page.innerHTML = `<div class="band"><div class="wrap">${pathArt(order(s.colleges, s).reverse())}${isStudent() ? '' : '<a class="back" href="#dashboard">All students</a>'}<h1>${esc(headline(s))}</h1><p>Intended major: ${hasMajor(s) ? esc(majorName(s.major)) : s.major === 'undecided' ? 'undecided' : 'not chosen yet'} <button class="text" id="major">${s.major ? 'Change' : 'Choose'}</button></p>${done && moveLine(done) ? `<p class="movein">${moveLine(done)}</p>` : ''}${factsOf(s)}
+  <div class="actions">${done ? `<button class="go" id="movein">${done.steps?.moveIn ? 'Change' : 'Set'} move-in day</button>` : '<button class="go" id="add">Add a college</button>'}<button id="award">Add a scholarship</button></div>${isStudent() && !s.parentUids.length ? '<p style="margin-top:14px">No parent is linked yet. Share the code on your <a href="#profile">Profile page</a>.</p>' : ''}</div></div>
+  <div class="wrap">${done ? finishedView(s, done) : `${stepsSection(s, s.colleges.find(c => c.status === 'accepted'))}${s.colleges.length ? timeline(s, s.colleges) : ''}<section><div class="head"><h2>Colleges</h2>${s.colleges.length ? KEY : ''}</div>
+  ${s.colleges.length ? `<ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>`}
+  ${done && isStudent() ? '' : `<section><div class="${done || isStudent() ? '' : 'cols'}">${done ? '' : `<div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>`}${isStudent() ? '' : familyAccess(s)}</div></section>`}</div>`;
+  wireSteps(s, s.colleges.find(c => c.status === 'accepted')); showToday(); if ($('#cal')) $('#cal').onclick = () => calendarForm([[s, done ? [done] : s.colleges]]);
+  if (done) { $('#movein').onclick = () => moveForm(s, done); if ($('#dates')) $('#dates').onclick = () => datesForm(s, done); wireContacts(s, done); page.querySelectorAll('[data-fold]').forEach(d => d.ontoggle = () => { d.open ? folds.add(d.dataset.fold) : folds.delete(d.dataset.fold); }); }
+  if ($('#stateaid')) $('#stateaid').onclick = async e => { e.target.disabled = true; try { await store.saveStateAid(s.id, !s.aidDone); await reload('Deadlines saved'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
+  $('#major').onclick = () => form({ title: 'Intended major', body: majorField(s.major) + '<p class="small muted">College pages and Compare show what is published for this major.</p>', onSave: async v => { await store.updateStudent(s.id, { ...s, major: v.major }); await reload('Major saved'); } });
+  $('#add').onclick = () => collegeForm(s); $('#award').onclick = () => awardForm(s); wireAwards(s);
+  if ($('#edit')) $('#edit').onclick = () => studentForm(s);
+  if (!isStudent()) wireFamily(s);
 }
 
 function studentForm(s) {
@@ -265,7 +302,7 @@ function deleteForm(s) {
       onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); go('dashboard'); await reload('Student deleted'); } });
 }
 function linkForm() {
-  form({ title: 'Link to a student', save: 'Link student', body: '<label>Student code <small>Eight letters and numbers from the student’s dashboard</small><input name="code" required autocomplete="off" placeholder="ABCD-2345"></label>',
+  form({ title: 'Link to a student', save: 'Link student', body: '<label>Student code <small>Eight letters and numbers from the student’s Profile page, or another parent’s dashboard</small><input name="code" required autocomplete="off" placeholder="ABCD-2345"></label>',
     onSave: async v => { const id = await store.linkByCode(v.code, me.name); students = await store.listStudents(); go('student-' + id); toast('Student linked'); } });
 }
 
@@ -377,7 +414,9 @@ function wireSteps(s, c) {
   if (!$('#steps')) return;
   $('#steps').onclick = () => stepsForm(s, c);
   page.querySelectorAll('[data-step]').forEach(b => b.onchange = async () => { const on = b.checked, key = b.dataset.step, x = stepsOf(s, c).find(x => x.key === key); b.disabled = true;
-    try { await store.updateCollege(s.id, c.id, now => K.tickStep(now, x, on)); await reload(on ? 'Step done' : 'Step reopened'); page.querySelector(`[data-step="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }); }
+    try { await store.updateCollege(s.id, c.id, now => K.tickStep(now, x, on)); await reload(on ? 'Step done' : 'Step reopened');
+      if (on && setFor(students.find(x => x.id === s.id) || s)) { folds.clear(); scrollTo(0, 0); route(); toast(`${first(s)} is all set for ${c.name}`); return; }
+      page.querySelector(`[data-step="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }); }
     catch (e) { toast(problem(e)); b.checked = !on; b.disabled = false; } });
 }
 function stepsForm(s, c) {
@@ -389,7 +428,7 @@ function stepsForm(s, c) {
       for (const r of f.querySelectorAll('.drow')) { const k = r.dataset.k, d = $('[name=d]', r).value, off = $('[name=f]', r).checked, x = seen.find(x => x.key === k);
         if (r.dataset.own) { const n = $('[name=n]', r).value.trim(); if (off || !n && !d) continue; if (!n) throw new Error('Name each step you add.'); own.push({ id: k, name: n, date: d, done: !!x?.done }); continue; }
         if (off) skip[k] = true; if (d === x.date) continue; if (x.linked) moved[x.linked] = d; else dates[k] = d; }
-      await store.updateCollege(s.id, c.id, now => ({ steps: { done: now.steps?.done || {}, dates, skip, own }, ...(Object.keys(moved).length ? { dates: { ...now.dates, own: now.dates.own.map(o => o.id in moved ? { ...o, date: moved[o.id] } : o).filter(o => o.date) } } : {}) }));
+      await store.updateCollege(s.id, c.id, now => ({ steps: { ...now.steps, done: now.steps?.done || {}, dates, skip, own }, ...(Object.keys(moved).length ? { dates: { ...now.dates, own: now.dates.own.map(o => o.id in moved ? { ...o, date: moved[o.id] } : o).filter(o => o.date) } } : {}) }));
       await reload('Steps saved'); } });
 }
 function timeline(s, colleges, single) {
@@ -402,7 +441,7 @@ function timeline(s, colleges, single) {
     : `Dates come from ${from.length ? andList(from) : 'your family'}. ${all.some(x => x.key === 'reply') ? 'May 1 is the usual date to reply and pay the deposit. Your offer letter has the exact one. ' : ''}Check each one with the college.`;
   // Colleges with no aid date to show, and the CSS Profile outage while it matters.
   const live = colleges.filter(c => ['planning', 'applied', 'waitlisted', 'offered', 'accepted'].includes(c.status) && (c.status === 'accepted' || !s.colleges.some(o => o.status === 'accepted'))), css = live.filter(c => K.usesCSS(schoolOf(c)));
-  const gone = year === K.DATES_FOR ? live.filter(c => !all.some(x => x.college.id === c.id && (/^aid/.test(x.key) || /financial aid|fafsa|css profile/i.test(x.name)))) : [];
+  const gone = year === K.DATES_FOR && !setFor(s) ? live.filter(c => !all.some(x => x.college.id === c.id && (/^aid/.test(x.key) || /financial aid|fafsa|css profile/i.test(x.name)))) : [];
   const cssGone = gone.filter(c => css.includes(c));
   const missing = !gone.length ? '' : single ? `<p class="small muted">No aid date on file for this college${cssGone.length ? ', which uses the CSS Profile as well as the FAFSA' : ''}. Look on its financial aid page and add it with Edit deadlines.</p>`
     : `<p class="small muted">No aid date on file for ${esc(andList(gone.map(c => c.name)))}.${cssGone.length ? ` ${esc(andList(cssGone.map(c => c.name)))} also ${cssGone.length > 1 ? 'use' : 'uses'} the CSS Profile.` : ''} Look on each college’s website, then open the college here to add the date.</p>`;
@@ -462,10 +501,10 @@ function collegePage(s, c) {
   <section><div class="head"><h2>Scholarships at ${esc(c.name)}</h2><div class="actions"><button id="award">Add a scholarship</button></div></div>${a.school.length ? awardTable(a.school) : '<p class="muted">None from this school yet.</p>'}
   <h3 style="margin:26px 0 6px">External scholarships</h3>${ext.length ? `<p class="small muted">${open ? 'Included in what is left to pay here.' : 'These will count here once this college makes an offer.'}</p>${awardTable(ext)}` : '<p class="muted">None yet.</p>'}</section>
   ${aidSection(c)}${priceSection(s, c, b)}
-  ${known ? `<section><h2>All four years</h2><p class="muted small" style="margin:6px 0 12px">Assumes costs rise ${growth()}% a year and every award is renewed as entered.${four.total.loans ? ` Loans offered come to <b>${money(four.total.loans)}</b> before interest.` : ''}</p><div class="scroll"><table class="years"><thead><tr><th>Year</th><th>Cost</th><th>Awards</th><th>Left to pay</th>${four.total.loans ? '<th>Loans</th>' : ''}</tr></thead><tbody>${four.years.map((y, i) => `<tr><td>${['Freshman', 'Sophomore', 'Junior', 'Senior'][i]}</td><td>${money(y.cost)}</td><td class="minus">${money(y.awards)}</td><td>${money(y.left)}</td>${four.total.loans ? `<td>${money(y.loans)}</td>` : ''}</tr>`).join('')}<tr class="sum"><td>Total</td><td>${money(four.total.cost)}</td><td>${money(four.total.awards)}</td><td class="big">${money(four.total.left)}</td>${four.total.loans ? `<td>${money(four.total.loans)}</td>` : ''}</tr></tbody></table></div></section>` : ''}</div>`;
+  ${known ? `<section><h2>All four years</h2><p class="muted small" style="margin:6px 0 12px">Assumes costs rise ${growth()}% a year and every award is renewed as entered.${four.total.loans ? ` Loans offered come to <b>${money(four.total.loans)}</b> before interest.` : ''}</p>${yearsTable(s, c)}</section>` : ''}</div>`;
   wireSteps(s, c); showToday(); if ($('#dates')) $('#dates').onclick = () => datesForm(s, c); if ($('#cal')) $('#cal').onclick = () => calendarForm([[s, [c]]]);
   if ($('#sent')) $('#sent').onclick = () => form({ title: `Applied to ${c.name}`, save: 'Mark as applied', body: `<label>Date applied<input type="date" name="d" required max="${today()}" value="${today()}"></label>`, onSave: async v => { await store.saveColleges(s.id, [{ ...c, status: 'applied', dateApplied: v.d }]); await reload('Application recorded'); } });
-  $('#person').onclick = () => contactForm(s, c); page.querySelectorAll('[data-person]').forEach(b => b.onclick = () => contactForm(s, c, c.contacts.find(x => x.id === b.dataset.person)));
+  wireContacts(s, c);
   $('#aid').onclick = () => aidForm(s, c); page.querySelectorAll('[data-aid]').forEach(b => b.onclick = () => aidForm(s, c, c.aid.find(x => x.id === b.dataset.aid)));
   if ($('#price')) $('#price').onclick = async e => { e.target.disabled = true; try { const r = await L.details({ schoolId: c.schoolId, name: c.name }, settings.scorecardKey); if (r.error) throw r.error; if (!r.found) throw new Error('College Scorecard does not list this college.'); await store.updateCollege(s.id, c.id, now => L.refreshPatch(now, r, s.state)); await reload('Typical prices added'); } catch (x) { toast(problem(x)); e.target.disabled = false; } };
   if ($('#marks')) $('#marks').onclick = () => marksForm(s, c);
@@ -479,11 +518,12 @@ function collegePage(s, c) {
 /* ---------- recruiting contacts ---------- */
 const AREAS = ['Soccer', 'Track and field', 'Admissions', 'Financial aid', 'Other'];
 const dial = t => String(t).replace(/(?!^\+)[^0-9,;]/g, '');
-function contactSection(c) {
+function contactSection(c, title = 'Recruiting contacts') {
   const list = c.contacts || [];
-  return `<section><div class="head"><div><h2>Recruiting contacts</h2>${list.length ? '' : '<p class="muted small">Optional. Keep coaches and admissions staff here so the family can find them.</p>'}</div><button id="person">Add a contact</button></div>${list.length ? `<ul class="people">${list.map(x => `<li><div class="top"><h3>${esc(x.name || x.area)}</h3><button class="text" data-person="${esc(x.id)}" aria-label="Edit ${esc(x.name || x.area)}">Edit</button></div>
+  return `<section><div class="head"><div><h2>${title}</h2>${list.length ? '' : '<p class="muted small">Optional. Keep coaches and admissions staff here so the family can find them.</p>'}</div><button id="person">Add a contact</button></div>${list.length ? `<ul class="people">${list.map(x => `<li><div class="top"><h3>${esc(x.name || x.area)}</h3><button class="text" data-person="${esc(x.id)}" aria-label="Edit ${esc(x.name || x.area)}">Edit</button></div>
     <p class="muted small">${esc([x.title, x.name || x.title ? x.area : ''].filter(Boolean).join(', '))}</p>${x.email ? `<p><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></p>` : ''}${x.phone ? `<p><a href="tel:${esc(dial(x.phone))}">${esc(x.phone)}</a></p>` : ''}${x.last ? `<p class="small">Last contact ${day(x.last)}</p>` : ''}${x.note ? `<p class="small noted">${esc(x.note)}</p>` : ''}</li>`).join('')}</ul>` : ''}</section>`;
 }
+function wireContacts(s, c) { if ($('#person')) $('#person').onclick = () => contactForm(s, c); page.querySelectorAll('[data-person]').forEach(b => b.onclick = () => contactForm(s, c, c.contacts.find(x => x.id === b.dataset.person))); }
 function contactForm(s, c, x = {}) {
   form({ title: x.id ? 'Edit contact' : `Contact at ${c.name}`, save: x.id ? 'Save changes' : 'Add contact', body: `<p class="small muted">Fill in what you have. A name, email or phone number is enough.</p><div class="fields"><label>Name<input name="name" maxlength="80" autocomplete="off" value="${esc(x.name)}"></label><label>For<select name="area">${AREAS.map(a => opt(a, a, x.area)).join('')}</select></label>
     <label>Job title<input name="title" maxlength="80" list="jobs" autocomplete="off" value="${esc(x.title)}"></label><label>Email<input name="email" type="email" maxlength="120" autocomplete="off" value="${esc(x.email)}"></label><label>Phone<input name="phone" type="tel" maxlength="40" autocomplete="off" value="${esc(x.phone)}"></label><label>Last contact<input name="last" type="date" value="${esc(x.last)}"></label>
@@ -536,7 +576,7 @@ function awardForm(s, x = {}) {
 
 /* ---------- compare ---------- */
 function comparePage() {
-  const s = students.find(x => x.id === compare.sid) || students[0];
+  const s = students.find(x => x.id === compare.sid) || deciding();
   if (!s || !s.colleges.length) { page.innerHTML = `<div class="wrap"><section><h1>Compare colleges</h1></section><section><div class="empty"><h3>Nothing to compare yet</h3><p>Add at least two colleges and they will line up here.</p><a class="btn go" href="#${s ? 'student-' + esc(s.id) : 'dashboard'}">Go to ${s ? 'colleges' : 'dashboard'}</a></div></section></div>`; return; }
   if (compare.sid !== s.id) compare = { sid: s.id, ids: new Set(order(s.colleges, s).slice(0, 4).map(c => c.id)) };
   const list = order(s.colleges, s).filter(c => compare.ids.has(c.id)), who = s.side === 'm' ? "Men's" : "Women's";
@@ -565,7 +605,7 @@ function comparePage() {
 /* ---------- printable comparison ---------- */
 const PRINT_MAX = 6, prints = { shade: true, awards: false, school: true, sport: true };   // more columns than this get too narrow to read on paper
 function printPage() {
-  const s = students.find(x => x.id === compare.sid) || students[0]; if (!s || !s.colleges.length) return go('compare');
+  const s = students.find(x => x.id === compare.sid) || deciding(); if (!s || !s.colleges.length) return go('compare');
   if (compare.sid !== s.id) compare = { sid: s.id, ids: new Set(order(s.colleges, s).slice(0, 4).map(c => c.id)) };
   const all = order(s.colleges, s).filter(c => compare.ids.has(c.id)), list = all.slice(0, PRINT_MAX); if (!list.length) return go('compare');
   const who = s.side === 'm' ? 'Men’s' : 'Women’s';
@@ -602,11 +642,52 @@ function printPage() {
 
 /* ---------- profile ---------- */
 function profilePage() {
-  const s = isStudent() && own();
-  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section></div>`;
+  const s = isStudent() && own(), mine = isStudent() ? [] : students.filter(x => K.canManage(x, user.uid));
+  page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1></section><section><form id="pf" class="fields" novalidate style="max-width:680px">${personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section>
+  ${s ? `<section>${familyAccess(s)}</section>` : ''}
+  <section class="zone"><div><h2>Export my data</h2><p class="muted small">${isStudent() ? 'Downloads a copy of your profile and everything in your record.' : 'Downloads a copy of your profile and everything for each student linked to you.'} It’s an Excel file, which Numbers and Google Sheets can open too.</p></div><button id="mine">Export my data</button></section>
+  ${mine.length ? `<section><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost and scholarship, for everyone linked. This cannot be undone. You can delete the students you created.</p><ul class="wipes">${mine.map(x => `<li><span>${esc(x.name)}</span><button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button></li>`).join('')}</ul></section>` : ''}
+  <section class="zone"><div><h2>Delete my account</h2><p class="muted small">${isStudent() ? 'Removes your sign-in and everything in your record, for everyone linked.' : 'Removes your sign-in and your link to each student.'} This cannot be undone.</p></div><button class="danger" id="bye">Delete my account</button></section></div>`;
+  if (s) wireFamily(s);
+  $('#mine').onclick = exportMine; page.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => deleteForm(students.find(x => x.id === b.dataset.wipe)));
+  $('#bye').onclick = () => accountForm().catch(x => toast(problem(x)));
   const f = $('#pf'); f.onsubmit = async e => { e.preventDefault(); const err = $('.err', f), bad = [...f.elements].find(x => !x.checkValidity()); err.textContent = '';
     if (bad) { err.textContent = `${bad.closest('label').firstChild.textContent.trim()}: ${bad.validationMessage}`; bad.focus(); return; }
     const v = Object.fromEntries(new FormData(f)); try { me = { ...me, name: v.name.trim(), city: v.city.trim(), state: v.state }; await store.saveProfile(me); if (s) await store.updateStudent(s.id, { ...s, ...v }); await reload('Changes saved'); } catch (x) { err.textContent = problem(x); } };
+}
+
+// Everything saved for this person as an Excel file, one tab for each kind of record.
+// Student codes are left out, because anyone with a code can join the family.
+function mySheets() {
+  const stateName = k => STATES.find(([v]) => v === k)?.[1] || k, solo = isStudent(), who = s => solo ? '' : s.name, YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'], name = { t: 'Student' };
+  const M = t => ({ t, k: 'money' }), D = t => ({ t, k: 'date' }), N = t => ({ t, k: 'num' }), T = (t, w) => ({ t, w }), P = t => ({ t, k: 'pct' }), each = fn => students.flatMap(s => s.colleges.flatMap(c => fn(s, c)));
+  const people = [...(solo ? [] : [[me.name, 'Parent', user.email, me.city, stateName(me.state)]]), ...students.map(s => [s.name, 'Student', s.email || (solo ? user.email : ''), s.city, stateName(s.state), s.gradYear, majorName(s.major) || 'Undecided', s.side === 'm' ? 'Men’s' : s.side === 'w' ? 'Women’s' : '', s.parentUids.map(u => s.parentNames?.[u] || 'Parent').join(', ')])];
+  const team = p => [p.tier || (p.has ? 'Not ranked' : 'No team'), p.score, [p.has && p.status, p.has && p.detail].filter(Boolean).join('. ')];
+  const colleges = students.flatMap(s => order(s.colleges, s).map(c => { const known = K.hasCosts(c), k = known ? c.costs : {}, b = known ? K.yearBreakdown(c, s.scholarships) : {}, f = known ? K.fourYears(c, s.scholarships, growth()).total : {}, m = c.measures || {}, sp = marksFor(s, c) || {};
+    return [who(s), c.name, c.city, stateName(c.state), K.STATUS[c.status], c.dateApplied, c.dateOffered, { in: 'In-state', out: 'Out-of-state', same: 'Same for all states' }[K.tuitionRate(c, s.state)], k.tuition, known ? (+k.housing || 0) + (+k.dining || 0) : '', k.books, k.other, b.cost, b.merit, b.athletic, b.grants, b.external, b.left, b.loans, b.work, f.cost, f.awards, f.left, c.costSource,
+      c.academicScore, c.usNews && `No. ${c.usNews}${c.usNewsList ? ' among ' + c.usNewsList : ''}`, m.grad, m.admit, majorInfo(s, c).own?.p, ...team(prog(s, c, 'soccer')), ...team(prog(s, c, 'track')), ...K.SPRINTS.map(([key]) => sp[key]), ...L.INCOMES.map((_, i) => c.netPrice?.[i]), c.calcUrl]; }));
+  const awards = students.flatMap(s => [...s.scholarships.map(x => [who(s), x.name, x.type === 'athletic' ? 'Athletic scholarship' : 'Merit scholarship', x.source === 'external' ? 'External source' : s.colleges.find(c => c.id === x.collegeId)?.name, ...K.awardYears(x), K.awardTotal(x)]),
+    ...s.colleges.flatMap(c => (c.aid || []).map(x => [who(s), x.name, K.AID[x.kind], c.name, ...K.awardYears(x), K.awardTotal(x)]))]);
+  return [
+    { name: 'People', rows: people, cols: [T('Name'), T('Role'), T('Email'), T('City'), T('State'), { t: 'High school graduation', k: 'year' }, T('Intended major'), T('Ratings shown'), T('Linked parents')] },
+    { name: 'Colleges', rows: colleges, freeze: solo ? 1 : 2, cols: [name, T('College', 44), T('City'), T('State'), T('Status'), D('Date applied'), D('Date offered'), T('Tuition rate', 18), M('Tuition and fees'), M('Housing and dining'), M('Books and supplies'), M('Travel and personal'), M('Total cost, freshman year'), M('Merit scholarships'), M('Athletic scholarships'), M('Grants'), M('External scholarships'), M('Left to pay, freshman year'), M('Loans offered'), M('Work-study offered'), M('Total cost, four years'), M('Awards, four years'), M('Left to pay, four years'), T('Source of costs'),
+      N('Academic rating, of 100'), T('U.S. News rank'), P('Graduation rate'), P('Admission rate'), M('Typical pay, same major'), T('Soccer', 13), N('Soccer rating, of 100'), T('Soccer details', 40), T('Track and field', 13), N('Track rating, of 100'), T('Track details', 40), ...K.SPRINTS.map(([, n]) => ({ t: `Top ${n}, seconds`, k: 'sec' })), ...L.INCOMES.map(([, n]) => ({ t: `Typical price, income ${n[0].toLowerCase() + n.slice(1)}`, k: 'money', w: 17 })), T('Net price calculator', 34)] },
+    { name: 'Scholarships and aid', rows: awards, freeze: solo ? 1 : 2, cols: [name, T('Award', 32), T('Type', 21), T('From', 44), ...YEARS.map(M), M('Four-year total')] },
+    { name: 'Deadlines', rows: students.flatMap(s => dueOf(s, s.colleges).sort((a, b) => a.date.localeCompare(b.date)).map(d => [who(s), d.date, d.name, d.college.name, d.done ? 'Yes' : 'No'])), cols: [name, D('Date'), T('Deadline', 34), T('College', 44), T('Done')] },
+    { name: 'Next steps', rows: each((s, c) => stepsOf(s, c).map(t => [who(s), c.name, t.name, t.date, t.done ? 'Yes' : 'No'])), cols: [name, T('College', 44), T('Step', 38), D('Due'), T('Done')] },
+    { name: 'Contacts', rows: each((s, c) => (c.contacts || []).map(p => [who(s), c.name, p.name, p.area, p.title, p.email, p.phone, p.last, p.note])), cols: [name, T('College', 44), T('Name'), T('For'), T('Job title'), T('Email'), T('Phone'), D('Last contact'), T('Notes', 48)] },
+  ];
+}
+const exportMine = () => download(`boundfor-my-data-${today()}.xlsx`, workbook(mySheets()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+async function accountForm() {
+  if (admin && (await store.listAdmins()).length < 2) return ask('Add another administrator first', 'You are the only administrator. Without one, nobody can manage settings or backups. Add someone on the Admin page, then delete your account.', 'Go to Admin', async () => go('admin'));
+  const plan = K.planLeave(students, user.uid), out = plan.filter(p => p.action === 'delete').map(p => p.student), stay = plan.filter(p => p.action === 'leave').map(p => p.student);
+  const lose = [...new Set(out.flatMap(s => s.parentUids.filter(u => u !== user.uid).map(u => s.parentNames?.[u] || 'A linked parent')))], what = 'colleges, costs, scholarships, deadlines and contacts';
+  const lines = [isStudent() ? `Your ${what}.${lose.length ? ` <b>${esc(andList(lose))}</b> will no longer see them.` : ''}` : out.length ? `Every record for <b>${esc(andList(out.map(s => s.name)))}</b>, because nobody else is linked: ${what}.` : '', 'Your profile and sign-in, and the copy saved on this device.', admin ? 'Your administrator access.' : ''].filter(Boolean);
+  form({ title: 'Delete your account?', save: 'Delete my account', body: `<p>This deletes:</p><ul class="losing">${lines.map(t => `<li>${t}</li>`).join('')}</ul>${stay.length ? `<p><b>${esc(andList(stay.map(s => s.name)))}</b> will stay for the others who are linked. You will no longer see ${stay.length > 1 ? 'them' : esc(first(stay[0]))}.</p>` : ''}
+    <p>It cannot be undone.${store.demo ? '' : ' Google will ask you to sign in once more.'} You may want a copy first.</p><div><button type="button" id="copyfirst">Export my data</button></div><label>Type ${esc(me.name)} to confirm<input name="n" autocomplete="off"></label>`,
+    ready: f => { $('#copyfirst', f).onclick = exportMine; f.n.focus(); },
+    onSave: async v => { if (v.n.trim().toLowerCase() !== me.name.trim().toLowerCase()) throw new Error('The name does not match.'); await store.deleteAccount(K.planLeave); if (store.demo) { history.replaceState(null, '', '#dashboard'); toast('Your account was deleted'); } } });
 }
 
 /* ---------- admin ---------- */
@@ -672,6 +753,7 @@ async function refreshAll() {
 
 /* ---------- start ---------- */
 if (look) await store.signIn(look);
+try { if (sessionStorage.getItem('bf-deleted')) { sessionStorage.removeItem('bf-deleted'); toast('Your account was deleted'); } } catch { /* only a message */ }
 store.onUser(async u => {
   user = u; me = null; students = []; admin = false; compare = {};
   if (!u) return login();
