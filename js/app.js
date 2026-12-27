@@ -95,16 +95,20 @@ function face() {
   let pic = ''; try { const u = new URL(user.photoURL); if (u.protocol === 'https:' && u.hostname.endsWith('.googleusercontent.com')) pic = u.href; } catch { /* no picture */ }
   return `<span class="face" aria-hidden="true">${esc(letters)}${pic ? `<img src="${esc(pic)}" alt="" width="32" height="32" referrerpolicy="no-referrer">` : ''}</span>`;
 }
+// The logo's navy letters need a light version in dark mode. CSS shows the right one.
+const LOGO = (attrs = '') => `<img class="day" src="img/logo.svg" alt="BoundFor"${attrs}><img class="night" src="img/logo-light.svg" alt="BoundFor"${attrs}>`;
+const MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
   const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
-  nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard"><img src="img/logo.svg" alt="BoundFor"></a>
+  nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard">${LOGO()}</a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
   pinNav();
   const pic = $('.face img', nav); if (pic) pic.onerror = () => pic.remove();
   const b = $('.menu>button', nav), m = $('.menu div', nav);
   b.onclick = () => { m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden); };
+  nav.querySelectorAll('[data-mode-pick]').forEach(x => x.onclick = () => { window.colors.set(x.dataset.modePick); nav.querySelectorAll('[data-mode-pick]').forEach(y => y.setAttribute('aria-pressed', y === x)); });
   if ($('.inst', nav)) $('.inst', nav).onclick = () => { m.hidden = true; installApp(); };
   $('.out', nav).onclick = () => look ? leave() : store.signOut();
   if ($('.leave', nav)) $('.leave', nav).onclick = leave;
@@ -187,14 +191,14 @@ const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
   <p>It never sees your Google password. It does not ask for grades, test scores, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
   <h2>Who can see your data</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open, change and delete every record, to run the app, fix problems and answer requests.</li></ul>
   <p>Other families cannot see your data. There are no ads and no tracking, and your data is not sold.</p>
-  <h2>Where your data is stored</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it.</li><li><b>Your Google picture</b>, if you have one, shows next to your name in the menu. It loads from Google each time. Only you see it, and BoundFor does not save it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
+  <h2>Where your data is stored</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it. Your light or dark choice is kept there too.</li><li><b>Your Google picture</b>, if you have one, shows next to your name in the menu. It loads from Google each time. Only you see it, and BoundFor does not save it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
   <p>Like any website, these services can see the internet address of the device you use.</p>
   <h2>Export or delete your data</h2><p>You can do both on your Profile page. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
   <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too. If you can’t sign in, write and an administrator will delete your data for you.</p>
   <h2>Who BoundFor is for</h2><p>BoundFor is for high school students and their parents or guardians, and everyone confirms that when signing up. It is not for children under 13. New families join by invitation. The invitation code is not kept on your profile.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
 function privacyPage() {
-  page.innerHTML = `<div class="wrap"><section>${me ? '' : '<a class="logo" href="#dashboard"><img src="img/logo.svg" alt="BoundFor" style="height:34px;margin-bottom:26px"></a>'}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
+  page.innerHTML = `<div class="wrap"><section>${me ? '' : `<a class="logo" href="#dashboard">${LOGO(' style="height:34px;margin-bottom:26px"')}</a>`}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
 }
 // Opened over the sign-up form, so nothing typed there is lost.
 function privacyDialog() { const d = form({ title: 'Privacy', save: '', body: `<div class="prose">${PRIVACY}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
@@ -204,7 +208,7 @@ document.addEventListener('click', e => { if (e.target.closest?.('a[href="#priva
 function login() {
   nav.innerHTML = ''; last = null;
   const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.200 5.500-4.700 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 010-9.200l-8-6.200a24 24 0 000 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
-  page.innerHTML = `<div class="door"><div class="in"><img src="img/logo.svg" alt="BoundFor"><h1>Every offer, every cost, one decision</h1><p>Track applications and scholarships, see what is left to pay at each college, and decide together.</p>
+  page.innerHTML = `<div class="door"><div class="in">${LOGO()}<h1>Every offer, every cost, one decision</h1><p>Track applications and scholarships, see what is left to pay at each college, and decide together.</p>
   <button class="google">${G}Sign in with Google</button><p class="small muted">${store.demo ? 'In this preview, the Google button opens the sign-up form a new user sees.' : 'Only you and the family members you link can see your colleges and costs. The site administrator can also access records to manage the app.'} <a href="#privacy">Privacy</a></p><p class="small muted">New families need an invitation code.</p><p class="err" role="alert"></p>${LOOK}${I.installed() ? '' : '<button class="text inst">Install the app</button>'}</div>
   <div class="art"><svg viewBox="0 0 600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="draw" pathLength="1" d="M-20 780C120 560 300 480 452 210" fill="none" stroke="#ff6b4a" stroke-width="54"/>${[[128, 603], [239, 495], [343, 380]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="17" fill="${i > 0 ? '#fff' : '#262650'}" stroke="#fff" stroke-width="7"/>`).join('')}<path d="${starPath(486, 146, 92)}" fill="#ff6b4a"/></svg></div></div>`;
   if ($('.inst', page)) $('.inst', page).onclick = installApp;
@@ -269,7 +273,7 @@ function welcome() {
       students = await loadStudents(); forgetInvite(); go('dashboard');
     } catch (x) { console.error(x); err.textContent = problem(x); b.disabled = false; } };
 }
-function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" style="margin-right:auto"><img src="img/logo.svg" alt="BoundFor"></span><button class="text">Log out</button></div>`; $('button', nav).onclick = () => me || students.length ? store.signOut() : store.discard(); }
+function drawNavBare() { nav.innerHTML = `<div class="wrap"><span class="logo" style="margin-right:auto">${LOGO()}</span><button class="text">Log out</button></div>`; $('button', nav).onclick = () => me || students.length ? store.signOut() : store.discard(); }
 
 /* ---------- dashboards ---------- */
 function headline(s) {

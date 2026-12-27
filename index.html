@@ -15,6 +15,17 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="img/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="img/icon-180.png">
+<script>
+// Light or dark, before the page draws. "auto" follows the device. The choice stays on this device.
+window.colors = (() => {
+  const device = matchMedia("(prefers-color-scheme: dark)"); let pick = "auto";
+  try { pick = localStorage.getItem("bf-colors") || "auto"; } catch {}
+  const show = () => { const dark = pick === "dark" || (pick === "auto" && device.matches);
+    document.documentElement.dataset.mode = dark ? "dark" : "light"; document.querySelector("meta[name=theme-color]").content = dark ? "#14152a" : "#ffffff"; };
+  device.addEventListener("change", show); show();
+  return { get: () => pick, set: v => { pick = v; try { localStorage.setItem("bf-colors", v); } catch {} show(); } };
+})();
+</script>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
