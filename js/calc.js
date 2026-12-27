@@ -244,6 +244,12 @@ export function sprintMarks(college, school, side) {
   return has(own) ? { ...own, by: 'family' } : has(school?.r?.sp?.[side]) ? { season: '', ...school.r.sp[side], by: 'admin' } : null;
 }
 
+// The student's own best times beside a team's top times. A gap above zero means the student is slower.
+export const hasBests = s => SPRINTS.some(([k]) => s.bests?.[k]);
+export const sprintGaps = (bests, marks) => SPRINTS.filter(([k]) => bests?.[k] || marks?.[k]).map(([key, name]) => { const own = bests?.[key] || null, team = marks?.[key] || null;
+  return { key, name, own, team, gap: own && team ? Math.round((own - team) * 100) / 100 : null }; });
+export const gapText = g => g == null ? '' : g === 0 ? 'Even' : (g > 0 ? '+' : '−') + Math.abs(g).toFixed(2);
+
 /* ---------- majors ---------- */
 // U.S. News ranks six undergraduate areas. A major maps to the area that covers it.
 export const AREAS = { biz: 'business', cs: 'computer science', eco: 'economics', eng: 'engineering', nur: 'nursing', psy: 'psychology' };
