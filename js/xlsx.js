@@ -1,17 +1,17 @@
 // Writes a real Excel file with no library. sheets: [{ name, cols: [{ t, k, w }], rows: [[...]], freeze }]
-// k is the kind of column: text, money, date (yyyy-mm-dd), pct (0.86), num, sec or year. Columns left blank in every row are dropped.
+// k is the kind of column: text, money, date (yyyy-mm-dd), pct (0.86), num or year. Columns left blank in every row are dropped.
 const enc = new TextEncoder();
 const x = s => String(s).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const letter = n => (n > 25 ? letter(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + n % 26);
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-const KINDS = { text: 2, money: 3, date: 4, pct: 5, num: 6, sec: 7, year: 8 };   // positions in cellXfs below
+const KINDS = { text: 2, money: 3, date: 4, pct: 5, num: 6, year: 7 };   // positions in cellXfs below
 const STYLES = `${HEAD}<styleSheet xmlns="${NS}"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0"/><numFmt numFmtId="165" formatCode="mmm\\ d\\,\\ yyyy"/></numFmts>
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF262650"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFDCDFE9"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
-${[[0, 'left" wrapText="1'], [164, 'right'], [165, 'left'], [9, 'right'], [0, 'right'], [2, 'right'], [0, 'left']].map(([f, a]) => `<xf numFmtId="${f}" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" horizontal="${a}"/></xf>`).join('')}<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="right" wrapText="1"/></xf></cellXfs>
+<cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+${[[0, 'left" wrapText="1'], [164, 'right'], [165, 'left'], [9, 'right'], [0, 'right'], [0, 'left']].map(([f, a]) => `<xf numFmtId="${f}" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" horizontal="${a}"/></xf>`).join('')}<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" horizontal="right" wrapText="1"/></xf></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 const serial = d => Math.round(Date.parse(d + 'T00:00Z') / 864e5) + 25569;
 const blank = v => v == null || v === '' || v === false;
@@ -24,7 +24,7 @@ function sheetXml({ cols, rows, freeze = 1 }, first) {
   const last = letter(cols.length - 1), view = `${letter(freeze)}2`;
   return `${HEAD}<worksheet xmlns="${NS}">${cols.length > 12 ? '' : '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'}<sheetViews><sheetView${first ? ' tabSelected="1"' : ''} workbookViewId="0"><pane xSplit="${freeze}" ySplit="1" topLeftCell="${view}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="${view}" sqref="${view}"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>
 <cols>${wide.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
-<sheetData><row r="1" ht="${cols.length > 12 ? 50 : 34}" customHeight="1">${cols.map((c, i) => `<c r="${letter(i)}1" s="${['money', 'pct', 'num', 'sec'].includes(c.k) ? 9 : 1}" t="inlineStr"><is><t>${x(c.t)}</t></is></c>`).join('')}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, cols[i].k, letter(i) + (j + 2))).join('')}</row>`).join('')}</sheetData>
+<sheetData><row r="1" ht="${cols.length > 12 ? 50 : 34}" customHeight="1">${cols.map((c, i) => `<c r="${letter(i)}1" s="${['money', 'pct', 'num'].includes(c.k) ? 8 : 1}" t="inlineStr"><is><t>${x(c.t)}</t></is></c>`).join('')}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, cols[i].k, letter(i) + (j + 2))).join('')}</row>`).join('')}</sheetData>
 <autoFilter ref="A1:${last}${rows.length + 1}"/><pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape"${cols.length > 12 ? '' : ' fitToHeight="0"'}/></worksheet>`;
 }
 

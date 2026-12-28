@@ -229,27 +229,6 @@ export const canManage = (s, uid) => s.studentUid === uid || s.createdBy === uid
 // Deleting is also open to the last parent linked, when the student has no sign-in. The database rules say the same.
 export const canDelete = (s, uid) => canManage(s, uid) || (s.parentUids.length === 1 && s.parentUids[0] === uid && !s.studentUid);
 
-/* ---------- sprint marks ---------- */
-// A track team's fastest times last season. Colleges run the 60m indoors and rarely the 55m.
-export const SPRINTS = [['i55', 'Indoor 55m', 5.8, 11], ['i60', 'Indoor 60m', 6.2, 12], ['i200', 'Indoor 200m', 19, 40], ['o100', 'Outdoor 100m', 9.5, 18], ['o200', 'Outdoor 200m', 19, 40]];
-export function readMark(key, value) {
-  const v = String(value ?? '').trim(); if (!v) return null;
-  const [, name, low, high] = SPRINTS.find(s => s[0] === key), n = Number(v);
-  if (!/^\d{1,2}(\.\d{1,3})?$/.test(v) || n < low || n > high) throw new Error(`${name}: enter seconds such as ${key.endsWith('200') ? '21.45' : key === 'o100' ? '10.62' : '6.89'}.`);
-  return n;
-}
-// A family's own entries win over marks an administrator loaded for the school.
-export function sprintMarks(college, school, side) {
-  const own = college.sprints?.[side], has = o => o && SPRINTS.some(([k]) => o[k]);
-  return has(own) ? { ...own, by: 'family' } : has(school?.r?.sp?.[side]) ? { season: '', ...school.r.sp[side], by: 'admin' } : null;
-}
-
-// The student's own best times beside a team's top times. A gap above zero means the student is slower.
-export const hasBests = s => SPRINTS.some(([k]) => s.bests?.[k]);
-export const sprintGaps = (bests, marks) => SPRINTS.filter(([k]) => bests?.[k] || marks?.[k]).map(([key, name]) => { const own = bests?.[key] || null, team = marks?.[key] || null;
-  return { key, name, own, team, gap: own && team ? Math.round((own - team) * 100) / 100 : null }; });
-export const gapText = g => g == null ? '' : g === 0 ? 'Even' : (g > 0 ? '+' : '−') + Math.abs(g).toFixed(2);
-
 /* ---------- majors ---------- */
 // U.S. News ranks six undergraduate areas. A major maps to the area that covers it.
 export const AREAS = { biz: 'business', cs: 'computer science', eco: 'economics', eng: 'engineering', nur: 'nursing', psy: 'psychology' };

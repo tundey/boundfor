@@ -56,10 +56,9 @@ If you add or rename a file in the app, update the list at the top of `sw.js` an
 | Financial aid form dates | A December 2026 list compiled from the aid pages of about 120 colleges, for students starting in fall 2027. Towson, Maryland and Boston University were checked against more than one source. Which colleges use the CSS Profile is from College Board's 2027–28 list | Edited on the college page. `ad` and `css` in `data/directory.json` need replacing each fall |
 | State aid dates | Federal Student Aid's 2027–28 state list, for states with a firm date. Shown when the student has a college in their own state | `STATE_AID` in `js/calc.js`, each fall |
 | Next steps after accepting | A general list built into the app. The deposit starts at May 1, the usual date, except after early decision | "Edit steps" on the student or college page. The list itself is `STEPS` in `js/calc.js` |
-| Top sprint times | Entered by the family from the team's TFRRS page, or loaded for everyone with the rankings file. TFRRS does not allow automated reading, so the app cannot fetch them | College page, or the Admin page |
 | Which teams a school has, and its division | US Department of Education athletics data, 2019 | Edit `data/directory.json` |
 
-**Refresh all colleges** on the Admin page repeats the lookups for every family's colleges. It updates location, published costs, typical prices, academic measures, majors and U.S. News rank. It does not touch costs, ratings or contacts a family entered, and it does not update the rankings file, deadlines or sprint times.
+**Refresh all colleges** on the Admin page repeats the lookups for every family's colleges. It updates location, published costs, typical prices, academic measures, majors and U.S. News rank. It does not touch costs, ratings or contacts a family entered, and it does not update the rankings file or deadlines.
 
 Ratings read Elite at 85 and up, Strong at 70, Competitive at 45, and Rebuilding below that. A family can replace any rating with its own.
 
