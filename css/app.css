@@ -128,7 +128,7 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 .people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:6px 44px}.people li{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:3px;align-content:start}.people .top{display:flex;justify-content:space-between;align-items:center;gap:10px}.people a{overflow-wrap:anywhere}.noted{white-space:pre-line;margin-top:5px}
 
 /* deadline line */
-.due>p{max-width:none}
+.due>p,.admin>section>p{max-width:none}
 .track{overflow-x:auto;padding:4px 0 12px;margin-bottom:6px;position:relative}.track ol{list-style:none;margin:0;padding:0;display:flex;min-width:100%}
 .track li{flex:1 0 172px;max-width:300px;padding-right:18px;display:grid;align-content:start;gap:4px;position:relative}
 .track time{font-weight:700;font-size:15px;height:22px;line-height:22px;white-space:nowrap}.track li>i{display:block;height:20px;position:relative}
@@ -208,4 +208,3 @@ body:has(#update:not([hidden])) #toast{bottom:calc(92px + env(safe-area-inset-bo
  .sheetbox{overflow:visible;padding:0;background:none}.sheet{width:auto;padding:0;box-shadow:none}.sheet tr{break-inside:avoid}.sheet .awd{break-inside:auto}.sheet .grp{break-after:avoid}}
 
 @media(max-width:359px){.menu>button .myfirst{display:none}}
-@media(max-width:359px){.vs{font-size:14px}.vs th,.vs td{padding-left:6px}}
