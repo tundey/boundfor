@@ -1,7 +1,7 @@
 @font-face{font-family:"Red Hat Display";src:url(../fonts/red-hat-display.woff2) format("woff2");font-weight:300 900;font-display:swap}
 @font-face{font-family:"Red Hat Text";src:url(../fonts/red-hat-text.woff2) format("woff2");font-weight:300 700;font-display:swap}
 /* Coral is the brand color and appears only in the logo, the path and the star.
-   Green means an offer or money awarded. The one exception is a sprint time faster than the team’s. */
+   Green means an offer or money awarded. */
 :root,.sheet{color-scheme:light;--page:#fff;--card:#fff;--fill:#262650;--fill2:#3a3a70;--onfill:#fff;--band:#262650;--navy:#262650;--edge:#a9b0c5;--rest:#cfd4e2;--hint:#69718a;--won:#17784a;--merit:#17784a;--grant:#a4d9bd;--onmint:#0f5c37;--chip:#444b66;--warn:#fff4dc;--onwarn:#6d4700;--bad:#fbe9ec;--onbad:#86202f;
  --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2325254f' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
  --coral:#ff6b4a;--amber:#ffb020;--slate:#5a6480;--line:#dcdfe9;--soft:#f1f3f8;--green:#17784a;--green2:#4fae7e;--mint:#e2f3ea;--sky:#5b7fd6;--red:#a92b3d;--ink:#1d1e38;--r:10px}
@@ -122,9 +122,6 @@ tr.sum>*{border-top:2px solid var(--navy);font-weight:700}.sum .big{font-size:22
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{display:inline-flex;align-items:center;gap:9px;border:1.5px solid var(--edge);border-radius:99px;padding:0 15px;min-height:44px;cursor:pointer;font-weight:600}.chips input{width:18px;height:18px;min-height:0;accent-color:var(--navy)}.chips label:has(:checked){border-color:var(--navy);background:var(--soft)}
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
 
-.vs{width:100%;border-collapse:collapse;margin:4px 0;font-size:15px}.vs th,.vs td{padding:7px 0 7px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}.vs thead th{border:0;font-size:14px;font-weight:600;color:var(--slate)}.vs th:first-child{text-align:left;padding-left:0;font-weight:400}
-.vs .slower{color:var(--red);font-weight:600}.vs .faster{color:var(--green);font-weight:600}
-.marks dl{display:flex;flex-wrap:wrap;gap:10px 26px;margin:4px 0}.marks dt{font-size:14px;color:var(--slate)}.marks dd{margin:0;font:800 20px/1.2 "Red Hat Display"}.times{display:block;margin-top:8px}
 
 .prices{margin:0;max-width:760px}.prices>div{display:grid;grid-template-columns:180px minmax(0,1fr) 110px;gap:16px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.prices>div:first-child{border:0}.prices dd{margin:0}.prices dd:last-child{text-align:right}
 

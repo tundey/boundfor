@@ -2,15 +2,13 @@
 //  data/directory.json  location, division, soccer and track teams, last season's rankings
 //  College Scorecard    published costs and academic measures (US Department of Education)
 //  Wikipedia            the school's U.S. News rank, when the article lists one
-import { academicScore, tuitionRate, teamCounts, toCSV, parseCSV, SPRINTS, readMark } from './calc.js';
-function sprintCol(who, k) { return `${who}_${k[0] === 'i' ? 'indoor' : 'outdoor'}_${k.slice(1)}m`; }
+import { academicScore, tuitionRate, teamCounts, toCSV, parseCSV } from './calc.js';
 
 let schools = [], byId = new Map(), counts = { sm: 0, sw: 0 };
 const RANK_COLS = ['id', 'school', 'mens_soccer_rpi', 'mens_soccer_record', 'womens_soccer_rpi', 'womens_soccer_record',
   'mens_track_power', 'womens_track_power', 'mens_track_ncaa_finish', 'mens_track_ncaa_points',
   'womens_track_ncaa_finish', 'womens_track_ncaa_points', 'us_news_rank',
-  'us_news_business', 'us_news_computer_science', 'us_news_economics', 'us_news_engineering', 'us_news_nursing', 'us_news_psychology',
-  ...['mens', 'womens'].flatMap(w => SPRINTS.map(([k]) => sprintCol(w, k)))];
+  'us_news_business', 'us_news_computer_science', 'us_news_economics', 'us_news_engineering', 'us_news_nursing', 'us_news_psychology'];
 const AREA_COLS = { biz: 'us_news_business', cs: 'us_news_computer_science', eco: 'us_news_economics', eng: 'us_news_engineering', nur: 'us_news_nursing', psy: 'us_news_psychology' };
 
 export async function loadDirectory(savedRanks) {
@@ -177,7 +175,7 @@ export function ranksCSV() {
   const rows = [RANK_COLS];
   for (const s of schools) if (s.r || s.d === 'NCAA Division I') {
     const r = s.r || {};
-    rows.push([s.id, s.n, r.sm?.[0], r.sm?.[1] && ' ' + r.sm[1], r.sw?.[0], r.sw?.[1] && ' ' + r.sw[1], r.tm, r.tw, r.cm?.[0], r.cm?.[1], r.cw?.[0], r.cw?.[1], r.un, ...Object.keys(AREA_COLS).map(a => r.mj?.[a]), ...['m', 'w'].flatMap(x => SPRINTS.map(([k]) => r.sp?.[x]?.[k]))]);
+    rows.push([s.id, s.n, r.sm?.[0], r.sm?.[1] && ' ' + r.sm[1], r.sw?.[0], r.sw?.[1] && ' ' + r.sw[1], r.tm, r.tw, r.cm?.[0], r.cm?.[1], r.cw?.[0], r.cw?.[1], r.un, ...Object.keys(AREA_COLS).map(a => r.mj?.[a])]);
   }
   return toCSV(rows);
 }
@@ -198,7 +196,6 @@ export function readRanksCSV(text) {
     if (tm) r.tm = tm; if (tw) r.tw = tw; if (un) r.un = un;
     if (cm) r.cm = [cm, n('mens_track_ncaa_points') || 0]; if (cw) r.cw = [cw, n('womens_track_ncaa_points') || 0];
     for (const [a, col] of Object.entries(AREA_COLS)) { const v = n(col); if (v) (r.mj ??= {})[a] = v; }
-    for (const [x, who] of [['m', 'mens'], ['w', 'womens']]) for (const [k] of SPRINTS) { let v; try { v = readMark(k, g(sprintCol(who, k))); } catch (e) { throw new Error(`Row ${i + 2}: ${e.message}`); } if (v) ((r.sp ??= {})[x] ??= {})[k] = v; }
     if (Object.keys(r).length) { ranks[id] = r; count++; }
   });
   if (!count) throw new Error('No rankings were found in that file.');
