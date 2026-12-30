@@ -14,7 +14,7 @@ const pell = () => grant('Federal Pell Grant', 3200);   // part of the $7,395 ma
 
 const db = {
   users: { p1: { role: 'parent', name: 'Sam Ellis', city: 'Columbia', state: 'MD', email: 'sample@boundfor.app' }, p2: { role: 'parent', name: 'Robin Ellis', city: 'Columbia', state: 'MD', email: 'robin@example.com' },
-    s1: { role: 'student', name: 'Maya Ellis', city: 'Columbia', state: 'MD', email: 'maya@example.com' }, s3: { role: 'student', name: 'Avery Ellis', city: 'Columbia', state: 'MD', email: 'avery@example.com' },
+    s1: { role: 'student', name: 'Maya Ellis', city: 'Columbia', state: 'MD', email: 'maya@example.com' }, s3: { role: 'student', name: 'Jackson Ellis', city: 'Columbia', state: 'MD', email: 'jackson@example.com' },
     p9: { role: 'parent', name: 'Chris Lee', city: 'Bowie', state: 'MD', email: 'chris.lee@example.com' }, a1: { role: 'admin', name: 'Casey Morgan', city: '', state: '', email: 'casey@example.com' } },
   admins: ['sample@boundfor.app', 'casey@example.com'], settings: { growth: 3, year: '2027-28', lastBackup: new Date(Date.now() - 34 * 864e5).toLocaleDateString('en-CA') }, ranks: null,
   students: [
@@ -35,8 +35,8 @@ const db = {
       scholarships: [award('Goodnight merit award', 'school', 'merit', [12000, 12000, 12000, 12000], 'c6'), award('Track and field award', 'school', 'athletic', [8000, 8000, 10000, 10000], 'c6'),
         award('Soccer award', 'school', 'athletic', [9000, 9000, 9000, 9000], 'c7'), award('Dean’s merit award', 'school', 'merit', [7000, 7000, 7000, 7000], 'c7'),
         award('Rotary youth scholarship', 'external', 'merit', [2000, 0, 0, 0]), award('Young Coders scholarship', 'external', 'merit', [1500, 1500, 0, 0]), award('County soccer league award', 'external', 'athletic', [1000, 0, 0, 0])] },
-    // Avery has finished everything, so the dashboard shows its final state.
-    { id: 'avery', name: 'Avery Ellis', email: 'avery@example.com', city: 'Columbia', state: 'MD', side: 'm', major: '2601', gradYear: '2027', code: 'AVRY5T9N', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's3', createdBy: 'p1', aidDone: true,
+    // Jackson has finished everything, so the dashboard shows its final state.
+    { id: 'jackson', name: 'Jackson Ellis', email: 'jackson@example.com', city: 'Columbia', state: 'MD', side: 'm', major: '2601', gradYear: '2027', code: 'JACK5T9N', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's3', createdBy: 'p1', aidDone: true,
       colleges: [
         col('c8', 163268, 'University of Maryland, Baltimore County', 'Baltimore', 'MD', 'accepted', '2026-10-24', '2026-12-02', true, costs(13200, 14700, 1200, 3300), 74, { steps: { moveIn: '2027-08-25', done: { deposit: true, awards: true, housing: true, orientation: true, health: true, transcript: true, scores: true, ncaa: true }, dates: { deposit: '2026-12-15', housing: '2026-12-18' }, skip: {}, own: [] },
           aid: [pell(), grant('College grant', 3000), grant('State grant', 2000), loan(), work(2000)], contacts: [{ id: 'k3', name: 'Taylor Brooks', area: 'Admissions', title: 'Admissions counselor', email: 'admissions@example.com', phone: '', last: '2026-12-15', note: 'Confirmed the deposit arrived.' }, { id: 'k4', name: 'Morgan Lee', area: 'Other', title: 'Housing office', email: 'housing@example.com', phone: '(555) 010-0177', last: '', note: '' }], programs: [{ c: '2601', t: 'Biology', n: 330, p: 52000, y: 4, d: 19000 }] }),
@@ -50,13 +50,14 @@ const db = {
 const SAMPLE = clone(db.students);
 for (const [u, hours] of [['p1', 20], ['p2', 75], ['s1', 6], ['s3', 200], ['p9', 410], ['a1', 30]]) if (db.users[u]) Object.assign(db.users[u], { lastLogin: new Date(Date.now() - hours * 36e5).toISOString(), lastActive: new Date(Date.now() - hours * 9e5).toISOString() });
 export function seen() { if (user && db.users[user.uid]) db.users[user.uid].lastActive = new Date().toISOString(); }
-const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], avery: ['s3', 'Avery Ellis'], admin: ['a1', 'Casey Morgan'] };
+const PEOPLE = { parent: ['p1', 'Sam Ellis'], maya: ['s1', 'Maya Ellis'], jordan: ['s2', 'Jordan Ellis'], jackson: ['s3', 'Jackson Ellis'], admin: ['a1', 'Casey Morgan'] };
 const gone = new Set();   // people who deleted their account
 let user = null, tell = () => {};
 export const demo = true;
 export const onUser = fn => { tell = fn; fn(user); };
 export async function signIn(as = 'parent') {
   if (as === 'student') as = 'maya';
+  if (as === 'avery') as = 'jackson';
   const [uid, displayName] = PEOPLE[as] || ['n' + id(), 'New Person'];
   user = { uid, email: uid[0] === 's' ? as + '@example.com' : uid === 'p1' ? 'sample@boundfor.app' : uid === 'a1' ? 'casey@example.com' : 'you@example.com', displayName };
   // Someone who deleted their account comes back when they are previewed again.

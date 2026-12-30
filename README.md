@@ -90,7 +90,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 - Records shows when each account was last active and last logged in. Each person's Profile page shows their own last login. Times are saved in UTC and shown in the viewer's timezone. Last active is saved at most every 15 minutes. Staying signed in does not count as a new login. Both need the current `firestore.rules`.
 - Dark mode follows the device unless someone picks Light or Dark in the account menu. The choice is kept on that device. Colors are the variables at the top of `css/app.css`. Printing always uses the light colors.
 - New families need an invitation, made on the Admin page. A family's student code also works, so parents and students can join each other. Administrators and people who already have a profile need neither. The database rules enforce this, so publish `firestore.rules` whenever it changes.
-- Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent`, or `?preview=maya`, `jordan` or `avery` for one of the sample students
+- Visitors can look around without an account from the sign-in page. You can also share `YOUR-SITE/?preview=parent`, or `?preview=maya`, `jordan` or `jackson` for one of the sample students
 - `js/app.js` pages, `calc.js` money and ratings, `lookup.js` school details, `store-firebase.js` database, `store-demo.js` sample data
 - `firestore.rules` privacy rules
 - `tests/` run `node --test tests/calc.test.mjs`. `rules.test.mjs` has its own instructions at the top.
