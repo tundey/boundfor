@@ -9,8 +9,8 @@ import * as I from './install.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
 document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#privacy">Privacy</a>`;
 if (firebaseConfig) I.startWorker();
-// ?preview=parent, maya, jordan or avery opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya.
-const look = firebaseConfig && ['parent', 'maya', 'jordan', 'avery', 'student'].find(r => r === new URLSearchParams(location.search).get('preview'));
+// ?preview=parent, maya, jordan or jackson opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya, and ?preview=avery opens Jackson.
+const look = firebaseConfig && ['parent', 'maya', 'jordan', 'jackson', 'student', 'avery'].find(r => r === new URLSearchParams(location.search).get('preview'));
 const source = await (firebaseConfig && !look ? import('./store-firebase.js') : import('./store-demo.js')).catch(e => {
   document.getElementById('page').innerHTML = '<p class="loading">BoundFor could not reach Firebase. Check your connection and reload the page.</p>'; throw e; });
 // Changes need a connection. Without this check a save would wait silently until one returned.
@@ -119,7 +119,7 @@ addEventListener('resize', pinNav);
 // Out of the sample family: to Google sign-in on the live site, or to the sign-up form in the demo build.
 const leave = () => { if (look) location.href = location.pathname; else { store.signIn('new'); scrollTo(0, 0); } };
 const lookAround = as => { if (store.demo) store.signIn(as); else location.href = location.pathname + '?preview=' + as; };
-const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><ul class="who">${[['parent', 'Sam, a parent', 'Follows all three students'], ['maya', 'Maya, a student', 'Choosing between three offers'], ['jordan', 'Jordan, a student', 'Accepted an offer, with steps left to do'], ['avery', 'Avery, a student', 'All set for college'], ...(firebaseConfig ? [] : [['admin', 'Casey, an administrator', 'Not a parent or student. Shown only in this preview']])].map(([k, n, t]) => `<li><button type="button" data-as="${k}">${n}<small>${t}</small></button></li>`).join('')}</ul></div>`;
+const LOOK = `<div class="look"><h2>Look around first</h2><p>Try BoundFor with a sample family. You don’t need an account, and nothing is saved.</p><ul class="who">${[['parent', 'Sam, a parent', 'Follows all three students'], ['maya', 'Maya, a student', 'Choosing between three offers'], ['jordan', 'Jordan, a student', 'Accepted an offer, with steps left to do'], ['jackson', 'Jackson, a student', 'All set for college'], ...(firebaseConfig ? [] : [['admin', 'Casey, an administrator', 'Not a parent or student. Shown only in this preview']])].map(([k, n, t]) => `<li><button type="button" data-as="${k}">${n}<small>${t}</small></button></li>`).join('')}</ul></div>`;
 addEventListener('click', e => { const m = $('.menu div'); if (m && !m.hidden && !e.target.closest('.menu')) m.hidden = true; });
 addEventListener('keydown', e => { const m = $('.menu div'); if (e.key === 'Escape' && m) m.hidden = true; });
 
