@@ -81,7 +81,7 @@ function form({ title, body, save = 'Save', onSave, danger, onDanger, ready }) {
   d.addEventListener('cancel', e => { e.preventDefault(); close(); }); $('.cancel', d).onclick = close;
   const run = async (fn, b) => { err.textContent = ''; b.disabled = true; try { if (await fn() !== false) close(); } catch (e) { console.error(e); err.textContent = problem(e); err.scrollIntoView({ block: 'nearest' }); } b.disabled = false; };
   f.onsubmit = e => { e.preventDefault(); if (!save) return; const bad = [...f.elements].find(x => !x.checkValidity());
-    if (bad) { err.textContent = `${bad.closest('label')?.firstChild.textContent.trim() || 'A field'}: ${bad.validationMessage}`; bad.focus(); return; }
+    if (bad) { err.textContent = `${(bad.closest('.scores span ~ input')?.previousElementSibling || bad.closest('label'))?.firstChild?.textContent.trim() || 'A field'}: ${bad.validationMessage}`; bad.focus(); return; }
     run(() => onSave(Object.fromEntries(new FormData(f)), f), $('.go', d)); };
   if (danger) $('.danger', d).onclick = e => run(onDanger, e.target);
   ready?.(f, close); return d;
@@ -697,10 +697,10 @@ function agreeForm(s) {
     onSave: async v => { if (!v.ok) throw new Error('Check the box to continue.'); setTimeout(() => detailsForm(s, { by: me.name, on: today() })); } });
 }
 function detailsForm(s, agreed) {
-  const m = s.match || {}, n = (k, t, note, min, max, step) => `<label>${t}<small>${note}</small><input type="number" name="${k}" min="${min}" max="${max}" step="${step}" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`;
+  const m = s.match || {}, n = (k, t, note, min, max, step) => `<label><span>${t} <small>${note}</small></span><input type="number" name="${k}" min="${min}" max="${max}" step="${step}" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`;
   const picks = (k, title, note, list) => `<fieldset class="picks"><legend class="lab">${title}<small>${note}</small></legend><div class="chips">${Object.entries(list).map(([v, t]) => `<label><input type="checkbox" name="${k}" value="${v}"${(m[k] || []).includes(v) ? ' checked' : ''}>${t}</label>`).join('')}</div></fieldset>`;
   form({ title: 'Scholarship details', save: 'Save details', body: `<p class="small muted">Fill in only what you want to. Major, state and graduation year come from ${isStudent() ? 'your profile' : `${esc(first(s))}’s details`}.</p>
-    <div class="fields four">${n('gpa', 'GPA, unweighted', 'Out of 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'If you have one', 0, 6, .01)}${n('sat', 'SAT', '400 to 1600', 400, 1600, 10)}${n('act', 'ACT', '1 to 36', 1, 36, 1)}</div>
+    <div class="scores">${n('gpa', 'GPA, unweighted', 'Out of 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'If any', 0, 6, .01)}${n('sat', 'SAT', '400 to 1600', 400, 1600, 10)}${n('act', 'ACT', '1 to 36', 1, 36, 1)}</div>
     ${picks('acts', 'Activities', 'Choose any that fit', Fund.ACTS)}
     ${picks('eth', 'Ethnicity', 'Optional. Some scholarships ask for it', Fund.ETH)}
     <label class="cit">Citizenship<small>Optional. Many scholarships ask for it</small><select name="cit">${opt('', 'Prefer not to say', m.cit || '')}${Object.entries(Fund.CIT).map(([k, t]) => opt(k, t, m.cit)).join('')}</select></label>`,
