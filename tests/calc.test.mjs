@@ -89,3 +89,6 @@ test('locked backups', async () => { const { lock, unlock, isLocked } = await im
   assert.equal(isLocked(box), true); assert.equal(isLocked(data), false); assert.ok(!JSON.stringify(box).includes('students')); assert.deepEqual(await unlock(box, 'correct horse battery'), data);
   await assert.rejects(unlock(box, 'wrong horse battery'), /does not open/); await assert.rejects(unlock({ ...box, data: 'AAAA' + box.data.slice(4) }, 'correct horse battery'), /does not open/); await assert.rejects(unlock({ ...box, salt: '%' }, 'correct horse battery'), /damaged/);
   assert.notEqual((await lock(data, 'correct horse battery')).data, box.data); });
+test('what’s new has real dates, newest first', async () => { const { CHANGES } = await import('../js/changes.js'), dates = CHANGES.map(([d]) => d);
+  assert.deepEqual(dates, [...new Set(dates)].sort().reverse());
+  for (const [d, items] of CHANGES) { assert.equal(new Date(d + 'T12:00Z').toISOString().slice(0, 10), d); assert.ok(items.length); for (const [k, t] of items) { assert.ok(['New', 'Improved', 'Fixed', 'Removed'].includes(k)); assert.ok(t); } } });
