@@ -159,8 +159,8 @@ nav a:has(.dot){position:relative}.dot{position:absolute;top:6px;right:3px;width
 .flags{display:flex;flex-wrap:wrap;gap:6px}.flags li{background:var(--warn);color:var(--onwarn);font-size:14px;line-height:1.35;border-radius:6px;padding:4px 10px}
 .do{display:grid;gap:6px;align-content:start;justify-items:start}.due2{font-weight:700}.due2 span{display:block}.do .near,.tracks .near{color:var(--onwarn);font-weight:700}
 .tracks li{display:grid;grid-template-columns:minmax(0,1fr) 210px auto;gap:8px 16px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.tracks p .text{min-height:32px;font-size:14px}
-.picks{border:0;padding:0;margin:0;min-width:0}.picks legend{padding:0;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
-dialog:has(.picks){width:min(920px,calc(100vw - 24px))}dialog:has(.picks) form{padding:22px 26px 0;gap:14px}dialog:has(.picks) .four{gap:10px 16px}dialog:has(.picks) .four input{min-height:40px;padding-block:7px}.picks .chips{gap:6px}.picks .chips label{min-height:38px;padding:0 12px;gap:7px;font-size:14px}
+.picks{border:0;padding:0;margin:0;min-width:0}.picks legend{padding:0;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+dialog:has(.picks){width:min(920px,calc(100vw - 24px))}dialog:has(.picks) form{padding:22px 26px 0;gap:24px}dialog:has(.picks) h2+p{margin-top:-14px}dialog:has(.picks) .four{gap:16px}dialog:has(.picks) .four input{min-height:40px;padding-block:7px}.picks .chips{gap:8px 6px}.picks .chips label{min-height:38px;padding:0 12px;gap:7px;font-size:14px}
 .cit{grid-template-columns:auto minmax(0,1fr);gap:5px 10px;align-items:baseline}.cit select{grid-column:1/-1;max-width:320px}dialog:has(.picks) .actions{position:sticky;bottom:0;background:var(--card);padding:12px 0 18px}
 
 /* sign in */
