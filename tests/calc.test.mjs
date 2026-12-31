@@ -92,10 +92,12 @@ test('locked backups', async () => { const { lock, unlock, isLocked } = await im
   assert.notEqual((await lock(data, 'correct horse battery')).data, box.data); });
 
 /* ---------- scholarships ---------- */
+// The matching tests use a fixed copy of some entries, so refreshing the live list never breaks them. The live list has its own check below.
+const LIVE = [...M.LIST]; M.LIST.splice(0, M.LIST.length, ...JSON.parse(await readFile(new URL('./scholarships.sample.json', import.meta.url))));
 const kidOf = (match, o = {}) => ({ state: 'MD', major: '5138', gradYear: '2027', colleges: [], match, ...o }), NOW = '2026-12-31', one = (id, s, now = NOW) => M.match(M.LIST.find(x => x.id === id), s, now);
 test('every scholarship entry is usable', () => {
-  assert.equal(new Set(M.LIST.map(x => x.id)).size, M.LIST.length);
-  for (const x of M.LIST) { assert.match(x.id, /^[a-z0-9]+$/); assert.match(x.url, /^https:\/\//); assert.ok(x.name && x.by && x.amount && x.cls); assert.match(x.due, /^(\d{4}-\d\d-\d\d)?$/); if (x.majors) assert.ok(x.majorText); if (x.cit) assert.ok(['us', 'pr'].includes(x.cit)); for (const k of x.likes || []) assert.ok(M.ACTS[k]); for (const k of x.eth || []) assert.ok(M.ETH[k]); }
+  assert.ok(LIVE.length); assert.equal(new Set(LIVE.map(x => x.id)).size, LIVE.length); assert.ok(!isNaN(new Date(M.CHECKED)));
+  for (const x of LIVE) { assert.match(x.id, /^[a-z0-9]+$/); assert.match(x.url, /^https:\/\//); assert.ok(x.name && x.by && x.amount && x.cls); assert.match(x.due, /^(\d{4}-\d\d-\d\d)?$/); if (x.majors) assert.ok(x.majorText); if (x.cit) assert.ok(['us', 'pr'].includes(x.cit)); for (const k of x.likes || []) assert.ok(M.ACTS[k]); for (const k of x.eth || []) assert.ok(M.ETH[k]); }
 });
 test('a scholarship fits, needs a detail, or does not fit', () => {
   assert.equal(one('gereagan', kidOf({ gpa: 3, cit: 'us' })).group, 'fit'); assert.equal(one('gereagan', kidOf({ gpa: 2.99, cit: 'us' })).group, 'no');
