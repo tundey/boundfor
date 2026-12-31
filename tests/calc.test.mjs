@@ -1,6 +1,7 @@
 // Run with: node --test tests/calc.test.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as K from '../js/calc.js'; import * as L from '../js/lookup.js'; import { readFile } from 'node:fs/promises';
+import * as M from '../js/scholarships.js';
 globalThis.fetch = async u => { if (u === 'data/directory.json') return { ok: true, json: async () => JSON.parse(await readFile(new URL('../data/directory.json', import.meta.url))) }; throw new Error('offline'); };
 const col = { id: 'a', status: 'offered', costs: { tuition: 30000, housing: 10000, dining: 5000, books: 1000, other: 2000 } };
 const aw = [{ source: 'school', collegeId: 'a', type: 'merit', years: [5000, 5000, 5000, 5000] }, { source: 'school', collegeId: 'a', type: 'athletic', years: [10000, 0, 0, 0] },
@@ -89,3 +90,43 @@ test('locked backups', async () => { const { lock, unlock, isLocked } = await im
   assert.equal(isLocked(box), true); assert.equal(isLocked(data), false); assert.ok(!JSON.stringify(box).includes('students')); assert.deepEqual(await unlock(box, 'correct horse battery'), data);
   await assert.rejects(unlock(box, 'wrong horse battery'), /does not open/); await assert.rejects(unlock({ ...box, data: 'AAAA' + box.data.slice(4) }, 'correct horse battery'), /does not open/); await assert.rejects(unlock({ ...box, salt: '%' }, 'correct horse battery'), /damaged/);
   assert.notEqual((await lock(data, 'correct horse battery')).data, box.data); });
+
+/* ---------- scholarships ---------- */
+const kidOf = (match, o = {}) => ({ state: 'MD', major: '5138', gradYear: '2027', colleges: [], match, ...o }), NOW = '2026-12-31', one = (id, s, now = NOW) => M.match(M.LIST.find(x => x.id === id), s, now);
+test('every scholarship entry is usable', () => {
+  assert.equal(new Set(M.LIST.map(x => x.id)).size, M.LIST.length);
+  for (const x of M.LIST) { assert.match(x.id, /^[a-z0-9]+$/); assert.match(x.url, /^https:\/\//); assert.ok(x.name && x.by && x.amount && x.cls); assert.match(x.due, /^(\d{4}-\d\d-\d\d)?$/); if (x.majors) assert.ok(x.majorText); if (x.cit) assert.ok(['us', 'pr'].includes(x.cit)); for (const k of x.likes || []) assert.ok(M.ACTS[k]); for (const k of x.eth || []) assert.ok(M.ETH[k]); }
+});
+test('a scholarship fits, needs a detail, or does not fit', () => {
+  assert.equal(one('gereagan', kidOf({ gpa: 3, cit: 'us' })).group, 'fit'); assert.equal(one('gereagan', kidOf({ gpa: 2.99, cit: 'us' })).group, 'no');
+  assert.deepEqual(one('gereagan', kidOf({ gpa: '', cit: '' })).ask, ['GPA', 'citizenship']); assert.equal(one('gereagan', kidOf({ gpa: 4, cit: 'pr' })).group, 'no');
+  assert.equal(one('central', kidOf({ gpa: 3, cit: 'pr' }, { state: 'VA' })).group, 'no'); assert.equal(one('swe', kidOf({}, { major: '1107' })).group, 'fit'); assert.equal(one('swe', kidOf({})).group, 'no');
+  assert.deepEqual(one('swe', kidOf({}, { major: 'undecided' })).ask, ['intended major']);
+  assert.equal(one('aicf', kidOf({ gpa: 3, eth: [] })).group, 'ask'); assert.equal(one('aicf', kidOf({ gpa: 3, eth: ['aian', 'white'] })).group, 'fit'); assert.equal(one('aicf', kidOf({ gpa: 3, eth: ['asian'] })).group, 'no');
+  assert.equal(one('hsf', kidOf({ gpa: 3, cit: 'other' })).group, 'fit');
+});
+test('income is only a label, never a reason to hide', () => { const r = one('mdaccess', kidOf({})); assert.equal(r.group, 'fit'); assert.ok(r.flags.some(f => f.kind === 'money')); });
+test('test scores and weighted GPAs', () => {
+  const young = m => kidOf({ cit: 'us', ...m }, { gradYear: '2028' });
+  assert.equal(one('afrotc', young({ gpa: 3.5, act: 28 })).group, 'fit'); assert.equal(one('afrotc', young({ gpa: 3.5, sat: 1300 })).group, 'no'); assert.equal(one('afrotc', young({ gpa: 3.5 })).group, 'ask');
+  assert.equal(one('gates', young({ gpa: 3.1 })).group, 'ask'); assert.equal(one('gates', young({ gpa: 3.1, gpaW: 3.4 })).group, 'fit'); assert.equal(one('gates', young({ gpa: 3.1, gpaW: 3.2 })).group, 'no');
+});
+test('dates follow the graduation year', () => {
+  const d = (id, year, now = NOW) => { const { due, closed, expected } = M.dateFor(M.LIST.find(x => x.id === id), year, now); return [due, closed, expected]; };
+  assert.deepEqual(d('cocacola', 2027), ['2026-09-30', true, false]); assert.deepEqual(d('cocacola', 2028), ['2027-09-30', false, true]);
+  assert.deepEqual(d('gereagan', 2027), ['2027-01-07', false, false]); assert.equal(d('gereagan', 2027, '2027-01-08')[1], true); assert.deepEqual(d('gereagan', 2028), ['2028-01-07', false, true]);
+  assert.deepEqual(d('jfkessay', 2028), ['2027-01-11', false, false]); assert.deepEqual(d('jfkessay', 2028, '2027-02-01'), ['2028-01-11', false, true]); assert.equal(d('jfkessay', 2027, '2027-02-01')[1], true);
+  assert.equal(d('horatio', 2027)[1], true); assert.deepEqual(d('horatio', 2028), ['2027-03-01', false, false]); assert.deepEqual(d('dominion', 2027), ['2027-03-12', false, true]);
+});
+test('tracked scholarships become deadlines', () => {
+  const s = kidOf({}, { tracked: { gereagan: { name: 'x', status: 'plan' }, central: { name: 'x', status: 'applied', date: '2027-02-20' }, howard: { name: 'x', status: 'plan' }, sme: { name: 'x', status: 'lost' }, gone: { name: 'Old award', status: 'plan', date: '2027-01-20' } } });
+  assert.deepEqual(M.awardDates(s, NOW).map(x => [x.key, x.date, x.done]), [['sch-gereagan', '2027-01-07', false], ['sch-gone', '2027-01-20', false], ['sch-central', '2027-02-20', true]]);
+});
+test('need-based scholarships can be hidden', () => {
+  const s = kidOf({ gpa: 3.9, cit: 'us' }), ids = g => Object.values(g).flat().map(r => r.x.id), all = ids(M.matchAll(s, NOW)), cut = ids(M.matchAll(s, NOW, undefined, false));
+  for (const id of ['amazon', 'jrf', 'apia', 'mdaccess', 'gates', 'cooke', 'ronbrown', 'horatio']) { assert.ok(all.includes(id)); assert.ok(!cut.includes(id)); }
+  assert.ok(cut.includes('hsf')); assert.equal(all.length - cut.length, 8);
+});
+test('what’s new has real dates, newest first', async () => { const { CHANGES } = await import('../js/changes.js'), dates = CHANGES.map(([d]) => d);
+  assert.deepEqual(dates, [...new Set(dates)].sort().reverse());
+  for (const [d, items] of CHANGES) { assert.equal(new Date(d + 'T12:00Z').toISOString().slice(0, 10), d); assert.ok(items.length); for (const [k, t] of items) { assert.ok(['New', 'Improved', 'Fixed', 'Removed'].includes(k)); assert.ok(t); } } });

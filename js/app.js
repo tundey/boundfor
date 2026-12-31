@@ -6,8 +6,10 @@ import { majorField } from './combo.js';
 import { workbook } from './xlsx.js';
 import { lock, unlock, isLocked } from './lock.js';
 import * as I from './install.js';
+import * as Fund from './scholarships.js';
+import { CHANGES as LOG } from './changes.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
-document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#privacy">Privacy</a>`;
+document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#whats-new">What’s new</a> <a class="pv" href="#privacy">Privacy</a>`;
 if (firebaseConfig) I.startWorker();
 // ?preview=parent, maya, jordan or jackson opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya, and ?preview=avery opens Jackson.
 const look = firebaseConfig && ['parent', 'maya', 'jordan', 'jackson', 'student', 'avery'].find(r => r === new URLSearchParams(location.search).get('preview'));
@@ -25,6 +27,7 @@ const store = Object.fromEntries(Object.entries(source).map(([k, f]) => [k, sour
 const $ = (s, r = document) => r.querySelector(s), page = $('#page'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const stamp = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });   // a moment, in the reader's time zone
 const day = d => d ? new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 // Times are saved in UTC. The browser shows them in the timezone of whoever is looking.
 const moment = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '';
@@ -100,10 +103,10 @@ const LOGO = (attrs = '') => `<img class="day" src="img/logo.svg" alt="BoundFor"
 const MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 function drawNav(view) {
   if (!me) { nav.innerHTML = ''; return; }
-  const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
+  const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['scholarships', 'Scholarships']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard">${LOGO()}</a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section><a class="btn" href="#whats-new">What’s new</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
   pinNav();
   const pic = $('.face img', nav); if (pic) pic.onerror = () => pic.remove();
   const b = $('.menu>button', nav), m = $('.menu div', nav);
@@ -158,20 +161,22 @@ document.addEventListener('visibilitychange', async () => {
 let last;
 async function route() {
   if (me) store.seen();
-  if (location.hash === '#privacy') { if (me) drawNav('privacy'); else nav.innerHTML = ''; privacyPage(); if (last !== 'privacy') scrollTo(0, 0); last = 'privacy'; return; }
+  const info = { '#privacy': privacyPage, '#whats-new': newsPage }[location.hash];   // open to everyone, signed in or not
+  if (info) { const h = location.hash.slice(1); if (me) drawNav(h); else nav.innerHTML = ''; info(); if (last !== h) scrollTo(0, 0); last = h; return; }
   if (!user) return login();
-  if (!/^#(student|college)-/.test(location.hash) && visiting()) students = students.filter(s => !s.visiting);
+  if (!/^#(student|college|scholarships)-/.test(location.hash) && visiting()) students = students.filter(s => !s.visiting);
   if (!me || !me.name?.trim() || (adminOnly() ? !admin : !me.state) || (isStudent() && !own())) return welcome();   // no account without a name and state
-  const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college)-(.+)$/) || [];
+  const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college|scholarships)-(.+)$/) || [];
   let view = kind || h; if (['admin', 'records'].includes(view) && !admin) view = 'dashboard';
-  if (adminOnly() && ['dashboard', 'compare', 'print'].includes(view)) view = 'records';
-  if (view === 'student' && admin && !students.some(s => s.id === id)) {
+  if (adminOnly() && (['dashboard', 'compare', 'print'].includes(view) || h === 'scholarships')) view = 'records';
+  if (['student', 'scholarships'].includes(view) && id && admin && !students.some(s => s.id === id)) {
     page.innerHTML = '<p class="loading">Opening the record</p>'; let s = null; try { s = await store.getStudent(id); } catch (x) { toast(problem(x)); }
     if (location.hash.slice(1) !== h) return; if (!s) return go('records'); students = [...students.filter(x => !x.visiting), { ...s, visiting: true }];
   }
-  drawNav(['student', 'college', 'records'].includes(view) && (view === 'records' || visiting()) ? (adminOnly() ? 'records' : 'admin') : ['student', 'college'].includes(view) ? 'dashboard' : view === 'print' ? 'compare' : view);
+  drawNav(['student', 'college', 'records', 'scholarships'].includes(view) && (view === 'records' || visiting()) ? (adminOnly() ? 'records' : 'admin') : ['student', 'college'].includes(view) ? 'dashboard' : view === 'print' ? 'compare' : view);
   if (view === 'student' && students.some(s => s.id === id)) studentPage(students.find(s => s.id === id));
   else if (view === 'college' && students.some(s => s.colleges.some(c => c.id === id))) { const s = students.find(s => s.colleges.some(c => c.id === id)); collegePage(s, s.colleges.find(c => c.id === id)); }
+  else if (view === 'scholarships') scholarshipsPage(id);
   else if (view === 'compare') comparePage();
   else if (view === 'print') printPage();
   else if (view === 'profile') profilePage();
@@ -186,23 +191,26 @@ const go = h => location.hash.slice(1) === h ? route() : location.hash = h;
 
 /* ---------- privacy ---------- */
 // Keep this true. Change it, and the date, whenever the app stores or sends something new.
-const PRIVACY = `<p class="muted">Last updated December 26, 2026</p>
-  <h2>What BoundFor keeps</h2><ul><li><b>About you:</b> your name, city, state, whether you are a parent or student, the email on your Google account, and when you last logged in and last used BoundFor.</li><li><b>About each student:</b> name, city, state, email if entered, graduation year, intended major, and whether to show men’s or women’s teams.</li><li><b>What your family enters:</b> colleges, application results, costs, scholarships, aid, deadlines, notes, and contacts such as coaches.</li></ul>
-  <p>It never sees your Google password. It does not ask for grades, test scores, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
-  <h2>Who can see your data</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open, change and delete every record, to run the app, fix problems and answer requests.</li></ul>
+const PRIVACY = `<p class="muted">Last updated December 30, 2026</p>
+  <h2>What BoundFor keeps</h2><ul><li><b>About you:</b> your name, city, state, whether you are a parent or student, the email on your Google account, and when you last logged in and last used BoundFor.</li><li><b>About each student:</b> name, city, state, email if entered, graduation year, intended major, and whether to show men’s or women’s teams.</li><li><b>What your family enters:</b> colleges, application results, costs, scholarships, aid, deadlines, notes, and contacts such as coaches.</li><li><b>Scholarship details, only if you choose to add them:</b> GPA, SAT and ACT scores, activities, ethnicity and citizenship. Every one is optional. BoundFor also keeps who agreed to add them, the date, and the scholarships you track.</li></ul>
+  <p>It never sees your Google password. It does not ask for family income, immigration documents, Social Security numbers, or bank or card details, so please leave those out of notes.</p>
+  <h2>How scholarship details are used</h2><p>They are used only to show which scholarships may fit. The matching happens in your browser, against BoundFor’s own list. The details are not sent to scholarship sponsors, search engines or AI services, and are not used for anything else.</p><p>Scholarship links open the sponsor’s own website, which has its own privacy policy. BoundFor does not send it your details. Whatever you enter there goes to the sponsor.</p><p>To remove the details, open Scholarships, choose “Edit details”, then “Remove details”. Your colleges and other records stay.</p>
+  <h2>Who can see your data</h2><ul><li><b>Your family:</b> the student, and each parent linked with the student’s code. Any of them can also change it. Anyone who has the code can link, so share it only with family.</li><li><b>Administrators:</b> ${OWNER}, who runs BoundFor, and anyone he adds as an administrator. They can open, change and delete every record, including scholarship details, to run the app, fix problems and answer requests.</li></ul>
   <p>Other families cannot see your data. There are no ads and no tracking, and your data is not sold.</p>
   <h2>Where your data is stored</h2><ul><li><b>Google Firebase</b> stores the records and handles sign-in.</li><li><b>Your own device</b> keeps a copy so you can look at it offline. Logging out removes it. Your light or dark choice is kept there too.</li><li><b>Your Google picture</b>, if you have one, shows next to your name in the menu. It loads from Google each time. Only you see it, and BoundFor does not save it.</li><li><b>GitHub</b> hosts the website, but not your records.</li><li><b>College Scorecard and Wikipedia</b> are asked about a college when you add or refresh it. They get the college’s name, not yours.</li></ul>
   <p>Like any website, these services can see the internet address of the device you use.</p>
-  <h2>Export or delete your data</h2><p>You can do both on your Profile page. “Export my data” downloads an Excel file. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
+  <h2>Export or delete your data</h2><p>You can do both on your Profile page. “Export my data” downloads an Excel file, with any scholarship details in it. “Delete my account” removes your profile and sign-in. A student’s whole record goes with their account. A parent’s students stay if someone else is linked to them.</p>
   <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too. If you can’t sign in, write and an administrator will delete your data for you.</p>
   <h2>Who BoundFor is for</h2><p>BoundFor is for high school students and their parents or guardians, and everyone confirms that when signing up. It is not for children under 13. New families join by invitation. The invitation code is not kept on your profile.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
-function privacyPage() {
-  page.innerHTML = `<div class="wrap"><section>${me ? '' : `<a class="logo" href="#dashboard">${LOGO(' style="height:34px;margin-bottom:26px"')}</a>`}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
-}
+const infoPage = (title, html) => { page.innerHTML = `<div class="wrap"><section>${me ? '' : `<a class="logo" href="#dashboard">${LOGO(' style="height:34px;margin-bottom:26px"')}</a>`}<h1>${title}</h1><div class="prose">${html}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`; };
+const privacyPage = () => infoPage('Privacy', PRIVACY);
+/* ---------- what's new ---------- */
+const NEWS = `<p class="muted">What has changed in BoundFor, newest first.</p>${LOG.map(([d, items]) => `<h2><time datetime="${d}">${new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</time></h2><ul class="news">${items.map(([kind, text]) => `<li><b>${kind}</b> <span>${esc(text)}</span></li>`).join('')}</ul>`).join('')}`;
+const newsPage = () => infoPage('What’s new', NEWS);
 // Opened over the sign-up form, so nothing typed there is lost.
-function privacyDialog() { const d = form({ title: 'Privacy', save: '', body: `<div class="prose">${PRIVACY}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
-document.addEventListener('click', e => { if (e.target.closest?.('a[href="#privacy"]') && $('#setup')) { e.preventDefault(); privacyDialog(); } });
+function infoDialog(title, html) { const d = form({ title, save: '', body: `<div class="prose">${html}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
+document.addEventListener('click', e => { const a = $('#setup') && e.target.closest?.('a[href="#privacy"],a[href="#whats-new"]'); if (!a) return; e.preventDefault(); a.hash === '#privacy' ? infoDialog('Privacy', PRIVACY) : infoDialog('What’s new', NEWS); });
 
 /* ---------- sign in and first visit ---------- */
 function login() {
@@ -356,7 +364,7 @@ function studentPage(s) {
   <div class="actions">${done ? `<button class="go" id="movein">${done.steps?.moveIn ? 'Change' : 'Set'} move-in day</button>` : '<button class="go" id="add">Add a college</button>'}<button id="award">Add a scholarship</button></div>${isStudent() && !s.parentUids.length ? '<p style="margin-top:14px">No parent is linked yet. Share the code on your <a href="#profile">Profile page</a>.</p>' : ''}</div></div>
   <div class="wrap">${NOTE_VISIT(s)}${done ? finishedView(s, done) : `${stepsSection(s, s.colleges.find(c => c.status === 'accepted'))}${s.colleges.length ? timeline(s, s.colleges) : ''}<section${s.colleges.length ? ' class="folds"' : ''}>${s.colleges.length ? '' : '<div class="head"><h2>Colleges</h2></div>'}
   ${s.colleges.length ? `<details data-fold="colleges-${esc(s.id)}"${folds.has('colleges-' + s.id) ? ' open' : ''}><summary><h2>Colleges (${s.colleges.length})</h2></summary><div style="margin-bottom:18px">${KEY}</div><ul class="rows">${order(s.colleges, s).map(c => collegeRow(s, c)).join('')}</ul></details>` : `<div class="empty"><h3>No colleges yet</h3><p>Add the first application. Location, published costs and team ratings fill in for you.</p></div>`}</section>`}
-  ${done && isStudent() ? '' : `<section><div class="${done || isStudent() ? '' : 'cols'}">${done ? '' : `<div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>`}${isStudent() ? '' : familyAccess(s)}</div></section>`}</div>`;
+  ${done && isStudent() ? '' : `<section><div class="${done || isStudent() ? '' : 'cols'}">${done ? '' : `<div><div class="head"><div><h2>External scholarships</h2><p class="muted small">These count toward every college that has made an offer.</p></div><a class="btn" href="#scholarships-${esc(s.id)}">Find scholarships</a></div>${ext.length ? awardTable(ext) : '<p class="muted">None yet. Add awards from clubs, foundations and employers here.</p>'}</div>`}${isStudent() ? '' : familyAccess(s)}</div></section>`}</div>`;
   wireSteps(s, s.colleges.find(c => c.status === 'accepted')); showToday(); if ($('#cal')) $('#cal').onclick = () => calendarForm([[s, done ? [done] : s.colleges]]);
   if (done) { $('#movein').onclick = () => moveForm(s, done); if ($('#dates')) $('#dates').onclick = () => datesForm(s, done); wireContacts(s, done); }
   wireFolds();
@@ -375,7 +383,7 @@ function studentForm(s) {
     onSave: async v => { if (s) { await store.updateStudent(s.id, v); return reload('Changes saved'); } const id = await store.createStudent({ ...v, by: me.name }, false); students = await loadStudents(); go('student-' + id); toast('Student created'); } });
 }
 function deleteForm(s) {
-  form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
+  form({ title: `Delete ${s.name}?`, save: 'Delete student', body: `<p>This removes every college and scholarship for ${esc(s.name)}, and any scholarship details such as GPA, for everyone linked. It cannot be undone.</p><label>Type ${esc(s.name)} to confirm<input name="n" autocomplete="off"></label>`,
       onSave: async v => { if (v.n.trim() !== s.name) throw new Error('The name does not match.'); await store.deleteStudent(s); const home = s.visiting || location.hash === '#records' ? 'records' : 'dashboard'; students = students.filter(x => x.id !== s.id); go(home); await reload('Student deleted'); } });
 }
 function linkForm() {
@@ -460,17 +468,18 @@ function majorBlock(s, c) {
 // Deadlines on one line: past on the left, today in the middle, still to come on the right.
 const andList = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0] || '';
 const schoolOf = c => c.schoolId && L.school(c.schoolId);
-const dueOf = (s, list) => [...list.flatMap(c => K.deadlines(s, c, schoolOf(c), today())), ...(list === s.colleges ? K.stateAid(s, today(), STATES.find(([k]) => k === s.state)?.[1]) : [])];
+const stateName = k => STATES.find(([v]) => v === k)?.[1] || k;
+const dueOf = (s, list) => [...list.flatMap(c => K.deadlines(s, c, schoolOf(c), today())), ...(list === s.colleges ? [...K.stateAid(s, today(), stateName(s.state)), ...Fund.awardDates(s, today())] : [])];
 const ahead = (s, list) => dueOf(s, list).filter(x => !x.done && x.date >= today());
 // Saves deadlines as a calendar file, one event a day. A parent may have several students, so titles and deadlines start with the student's name.
 function calendarForm(sets) {
   const names = sets.map(([s]) => first(s)), who = s => names.filter(n => n === first(s)).length > 1 ? s.name : first(s), site = store.demo ? '' : location.origin + location.pathname;
-  const all = sets.flatMap(([s, list]) => ahead(s, list).map(x => ({ date: x.date, who: who(s), college: x.college, text: `${isStudent() ? '' : who(s) + ': '}${x.name}${x.college.name ? ', ' + x.college.name : ''}` })));
+  const all = sets.flatMap(([s, list]) => ahead(s, list).map(x => ({ date: x.date, who: who(s), college: x.college, source: x.source, text: `${isStudent() ? '' : who(s) + ': '}${x.name}${x.college.name ? ', ' + x.college.name : ''}` })));
   const scope = sets.map(([s, list]) => s.id + (list === s.colleges ? '' : '-' + list[0].id)).sort().join('-');   // the same page replaces its own events, not another page's
   const events = [...new Set(all.map(x => x.date))].sort().map(date => {
     const due = all.filter(x => x.date === date).sort((a, b) => a.text.localeCompare(b.text)), many = due.length > 1, c = due[0].college;
     return { id: `${scope}-${date}`, date, due: many ? due.map(x => x.text) : [], title: many ? `${isStudent() ? '' : andList([...new Set(due.map(x => x.who))]) + ': '}${due.length} deadlines` : due[0].text,
-      note: `${many ? due.map(x => '- ' + x.text).join('\n') + '\n\nCheck each date with the college.' : `Check the date with ${c.name || 'your state aid office'}.`}${site ? `\n${site}#${!many && c.id ? 'college-' + c.id : 'dashboard'}` : ''}` }; });
+      note: `${many ? due.map(x => '- ' + x.text).join('\n') + '\n\nCheck each date with the college or sponsor.' : `Check the date with ${c.name || (due[0].source === 'award' ? 'the scholarship’s sponsor' : 'your state aid office')}.`}${site ? `\n${site}#${!many && c.id ? 'college-' + c.id : 'dashboard'}` : ''}` }; });
   form({ title: 'Add deadlines to your calendar', save: 'Download calendar file', body: `<ul class="callist">${events.map(e => `<li><time datetime="${e.date}">${day(e.date)}</time><div>${esc(e.title)}${e.due.length ? `<ul>${e.due.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div></li>`).join('')}</ul>
     <label>Remind me<select name="r">${[['7,1', '1 week before and 1 day before'], ['7', '1 week before'], ['3', '3 days before'], ['1', '1 day before'], ['', 'No reminders']].map(([v, t]) => opt(v, t, '7,1')).join('')}</select></label>
     <div class="small muted howto"><p><b>Apple or Outlook:</b> open the file and add the events. Outlook keeps only the first reminder.</p><p><b>Google:</b> on a computer, open Google Calendar, then Settings, then Import &amp; export. Google may skip these reminders, so turn on notifications for that calendar first.</p><p>Deadlines on the same day share one event, listed in its description. This is a copy, so if a date changes here, delete the old event and download the file again.</p></div>`,
@@ -516,12 +525,12 @@ function stepsForm(s, c) {
 }
 function timeline(s, colleges, single) {
   const now = today(), all = dueOf(s, colleges), groups = K.byDate(all), next = K.nextUp(all, now);
-  const has = k => all.some(x => x.source === k), from = [has('published') && 'Common App’s 2026–27 list', has('aid') && 'college aid pages in December 2026', has('state') && 'Federal Student Aid’s 2027–28 state list'].filter(Boolean), year = K.entryYear(s, now);
+  const has = k => all.some(x => x.source === k), from = [has('published') && 'Common App’s 2026–27 list', has('aid') && 'college aid pages in December 2026', has('state') && 'Federal Student Aid’s 2027–28 state list', has('award') && 'scholarship sponsors'].filter(Boolean), year = K.entryYear(s, now);
   const stop = ([d, items]) => { const gap = K.dayGap(now, d), open = items.some(x => !x.done);
-    return `<li class="${gap < 0 ? 'past' : 'ahead'}${gap >= 0 && open && gap <= 14 ? ' soon' : ''}${open ? '' : ' alldone'}"><time datetime="${esc(d)}">${day(d)}</time><i></i><span class="gap">${K.awayText(gap)}</span>${items.map(x => `<p class="${x.done ? 'fin' : ''}">${x.done ? '<span class="tick" aria-hidden="true">✓</span><span class="sr">Done: </span>' : ''}${esc(x.name)}${single ? '' : x.college.id ? `<a href="#college-${esc(x.college.id)}">${esc(x.college.name)}</a>` : `<button class="text" id="stateaid">${x.done ? 'Mark as not done' : 'Mark as done'}</button>`}</p>`).join('')}</li>`; };
+    return `<li class="${gap < 0 ? 'past' : 'ahead'}${gap >= 0 && open && gap <= 14 ? ' soon' : ''}${open ? '' : ' alldone'}"><time datetime="${esc(d)}">${day(d)}</time><i></i><span class="gap">${K.awayText(gap)}</span>${items.map(x => `<p class="${x.done ? 'fin' : ''}">${x.done ? '<span class="tick" aria-hidden="true">✓</span><span class="sr">Done: </span>' : ''}${esc(x.name)}${single ? '' : x.college.id ? `<a href="#college-${esc(x.college.id)}">${esc(x.college.name)}</a>` : x.source === 'award' ? `<a href="#scholarships-${esc(s.id)}">Scholarship</a>` : `<button class="text" id="stateaid">${x.done ? 'Mark as not done' : 'Mark as done'}</button>`}</p>`).join('')}</li>`; };
   const here = `<li class="now" aria-current="date"><time datetime="${now}">Today</time><i></i><strong>${day(now)}</strong>${next ? '' : '<span class="gap">Nothing due ahead</span>'}</li>`;
-  const note = !all.length ? (year !== K.DATES_FOR ? `Published dates for the class of ${year} are not out yet. Add dates from the college website.` : single ? 'No published dates for this college. Add them from its website.' : 'Dates show here as you add colleges.')
-    : `Dates come from ${from.length ? andList(from) : 'your family'}. ${all.some(x => x.key === 'reply') ? 'May 1 is the usual date to reply and pay the deposit. Your offer letter has the exact one. ' : ''}Check each one with the college.`;
+  const note = !all.some(x => x.source !== 'award') ? (all.length ? 'Scholarship dates come from their sponsors. ' : '') + (year !== K.DATES_FOR ? `Published dates for the class of ${year} are not out yet. Add dates from the college website.` : single ? 'No published dates for this college. Add them from its website.' : 'Dates show here as you add colleges.')
+    : `Dates come from ${from.length ? andList(from) : 'your family'}. ${all.some(x => x.key === 'reply') ? 'May 1 is the usual date to reply and pay the deposit. Your offer letter has the exact one. ' : ''}Check each one with the college${has('award') ? ' or sponsor' : ''}.`;
   // Colleges with no aid date to show, and the CSS Profile outage while it matters.
   const live = colleges.filter(c => ['planning', 'applied', 'waitlisted', 'offered', 'accepted'].includes(c.status) && (c.status === 'accepted' || !s.colleges.some(o => o.status === 'accepted'))), css = live.filter(c => K.usesCSS(schoolOf(c)));
   const gone = year === K.DATES_FOR && !setFor(s) ? live.filter(c => !all.some(x => x.college.id === c.id && (/^aid/.test(x.key) || /financial aid|fafsa|css profile/i.test(x.name)))) : [];
@@ -529,7 +538,7 @@ function timeline(s, colleges, single) {
   const missing = !gone.length ? '' : single ? `<p class="small muted">No aid date on file for this college${cssGone.length ? ', which uses the CSS Profile as well as the FAFSA' : ''}. Look on its financial aid page and add it with Edit deadlines.</p>`
     : `<p class="small muted">No aid date on file for ${esc(andList(gone.map(c => c.name)))}.${cssGone.length ? ` ${esc(andList(cssGone.map(c => c.name)))} also ${cssGone.length > 1 ? 'use' : 'uses'} the CSS Profile.` : ''} Look on each college’s website, then open the college here to add the date.</p>`;
   const outage = css.length && year === K.DATES_FOR && now < '2027-03-01' ? `<p class="note small" style="margin-top:10px">The CSS Profile went offline in November 2026. College Board expects it back by January 15, 2027, and some colleges are moving their dates. Ask ${esc(andList(css.map(c => c.name)))} what to send. The FAFSA is not affected.</p>` : '';
-  return `<section class="due"><div class="head"><div><h2>Deadlines</h2>${next ? `<p>Next: ${esc(next.name)}${single ? '' : ' at ' + esc(next.college.name)}, <b>${K.awayText(K.dayGap(now, next.date))}</b></p>` : ''}</div><div class="actions">${single ? '<button id="dates">Edit deadlines</button>' : ''}${all.some(x => !x.done && x.date >= now) ? '<button id="cal">Add to calendar</button>' : ''}</div></div>
+  return `<section class="due"><div class="head"><div><h2>Deadlines</h2>${next ? `<p>Next: ${esc(next.name)}${single || !next.college.name ? '' : ' at ' + esc(next.college.name)}, <b>${K.awayText(K.dayGap(now, next.date))}</b></p>` : ''}</div><div class="actions">${single ? '<button id="dates">Edit deadlines</button>' : ''}${all.some(x => !x.done && x.date >= now) ? '<button id="cal">Add to calendar</button>' : ''}</div></div>
   <div class="track" tabindex="0" role="region" aria-label="Deadlines, oldest to newest"><ol>${groups.filter(([d]) => d < now).map(stop).join('')}${here}${groups.filter(([d]) => d >= now).map(stop).join('')}</ol></div><p class="small muted">${note}</p>${missing}${outage}</section>`;
 }
 // Puts today in the middle of the line when the line is wider than the screen.
@@ -640,6 +649,69 @@ function awardForm(s, x = {}) {
     danger: x.id && 'Delete scholarship', onDanger: async () => { await store.deleteScholarship(s.id, x.id); await reload('Scholarship deleted'); } });
 }
 
+/* ---------- finding scholarships ---------- */
+// Matching happens here in the browser. Nothing about the student leaves it except what the family saves to their own record.
+const showNeed = () => settings.needAwards !== false;   // an administrator's choice, for every family
+let looking = '';   // the student shown, kept while a parent moves between pages
+function scholarshipsPage(id) {
+  if (id && students.some(s => s.id === id)) looking = id;
+  const s = isStudent() ? own() : students.find(x => x.id === looking) || deciding();
+  if (!s) { page.innerHTML = '<div class="wrap"><section><h1>Scholarships</h1></section><section><div class="empty"><h3>Add a student first</h3><p>Scholarships are matched to one student at a time.</p><a class="btn go" href="#dashboard">Go to dashboard</a></div></section></div>'; return; }
+  looking = s.id;
+  const m = s.match, mine = Fund.tracked(s, today()), g = m ? Fund.matchAll(s, today(), stateName, showNeed()) : null, kids = students.filter(x => !x.visiting);
+  const facts = m && [m.gpa && `${m.gpa} GPA`, m.gpaW && `${m.gpaW} weighted`, m.sat && `SAT ${m.sat}`, m.act && `ACT ${m.act}`, majorText(s), stateName(s.state), s.gradYear && `class of ${s.gradYear}`].filter(Boolean).join(', ');
+  const fold = (key, title, list, note) => list.length ? `<details data-fold="${key}"${folds.has(key) ? ' open' : ''}><summary>${title} (${list.length})</summary><p class="small muted" style="margin-bottom:12px">${note}</p><ul class="finds">${list.map(r => findRow(s, r)).join('')}</ul></details>` : '';
+  page.innerHTML = `<div class="wrap">${NOTE_VISIT(s)}<section>${s.visiting ? `<a class="back" href="#student-${esc(s.id)}">Back to ${esc(first(s))}’s record</a>` : ''}<h1>${isStudent() ? 'Scholarships' : `Scholarships for ${esc(first(s))}`}</h1><p class="small muted" id="fresh" style="margin-top:6px">Scholarship list last refreshed ${stamp(Fund.CHECKED)}</p>${!isStudent() && !s.visiting && kids.length > 1 ? `<div class="tabs" style="margin-top:18px">${kids.map(x => `<a class="btn${x.id === s.id ? ' go' : ''}" href="#scholarships-${esc(x.id)}"${x.id === s.id ? ' aria-current="true"' : ''}>${esc(first(x))}</a>`).join('')}</div>` : ''}
+    ${m ? `<div class="head" style="margin:18px 0 0"><p class="muted">Matched on ${esc(facts)}.</p><button id="details">Edit details</button></div>` : ''}</section>
+  ${m ? '' : `<section><div class="empty"><h2>See which scholarships fit</h2><p>Add ${isStudent() ? 'your' : `${esc(first(s))}’s`} GPA and a few other details, and BoundFor compares them with a list of ${Fund.LIST.filter(x => showNeed() || !Fund.needsNeed(x)).length} scholarships. It shows why each one fits and when it is due.</p><p class="small muted">Every detail is optional. They stay in ${isStudent() ? 'your' : 'this student’s'} record and are not sent to sponsors.</p><button class="go" id="start">Get started</button></div></section>`}
+  ${mine.length ? `<section><div class="head"><div><h2>Tracked scholarships</h2><p class="muted small">These dates also show with the deadlines on the dashboard and in the calendar file.</p></div></div><ul class="tracks">${mine.map(trackRow).join('')}</ul></section>` : ''}
+  ${m ? `<section><div class="head"><div><h2>Matches (${g.fit.length})</h2><p class="muted small">These fit the details entered. Check the amber labels yourself. The sponsor makes the final decision.</p></div></div>${g.fit.length ? `<ul class="finds">${g.fit.map(r => findRow(s, r)).join('')}</ul>` : '<p class="muted">Nothing on the list fits yet. Look at the ones below that need another detail.</p>'}</section>
+  ${g.ask.length || g.no.length || g.closed.length ? `<section class="folds">${fold('sch-ask', 'Need another detail', g.ask, 'These could fit. Add the missing detail, or check the rule on the sponsor’s site.')}${fold('sch-no', 'Do not fit', g.no, 'At least one rule does not match the details entered.')}${fold('sch-closed', 'Closed for this class', g.closed, 'The deadline has passed for this graduation year.')}</section>` : ''}
+  <section><p class="small muted">Rules and dates can change, so read the sponsor’s page before applying. Be wary of any scholarship that charges a fee to apply. High school counselors and local foundations know about awards that are not listed here.${showNeed() ? '' : ' Scholarships that require financial need are left out. BoundFor’s administrator chose this for every family.'}</p></section>` : ''}</div>`;
+  wireFolds();
+  if ($('#start')) $('#start').onclick = () => agreeForm(s); if ($('#details')) $('#details').onclick = () => detailsForm(s, m.agreed);
+  const act = async (el, fn, msg) => { el.disabled = true; const y = scrollY; try { await fn(); await reload(msg); scrollTo(0, y); return true; } catch (x) { toast(problem(x)); el.disabled = false; } };
+  const on = (key, fn) => page.querySelectorAll(`[data-${key}]`).forEach(b => fn(b, b.dataset[key], mine.find(t => t.id === b.dataset[key])));
+  on('track', (b, k) => b.onclick = () => act(b, () => store.saveTracked(s.id, k, { name: Fund.LIST.find(x => x.id === k).name, status: 'plan' }), 'Added to tracked scholarships'));
+  on('untrack', (b, k, t) => b.onclick = () => ask('Stop tracking this scholarship?', `${esc(t.name)} and its deadline will leave the dashboard.`, 'Remove', async () => { await store.deleteTracked(s.id, k); await reload('No longer tracked'); }));
+  on('state', (b, k, t) => b.onchange = async () => { const v = b.value; if (!await act(b, () => store.saveTracked(s.id, k, { ...s.tracked[k], status: v }), 'Status saved')) { b.value = t.status; return; }
+    if (v === 'won') awardForm(students.find(x => x.id === s.id) || s, { name: t.name, source: 'external' }); });   // the amount counts toward costs once it is entered
+  on('when', (b, k, t) => b.onclick = () => form({ title: 'Deadline', body: `<label>Date<input type="date" name="d" required value="${esc(t.due)}"></label><p class="small muted">Use the date on the sponsor’s page for ${esc(t.name)}.</p>`, onSave: async v => { await store.saveTracked(s.id, k, { ...s.tracked[k], date: v.d }); await reload('Deadline saved'); },
+    danger: t.own && t.x && 'Use the listed date', onDanger: async () => { const { date, ...rest } = s.tracked[k]; await store.saveTracked(s.id, k, rest); await reload('Deadline saved'); } }));
+}
+const siteLink = (url, name) => !url ? esc(name) : `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}<span class="sr">, opens the sponsor’s site</span></a>`;
+const sayDue = (due, expected, closed) => { if (!due) return closed ? 'Only for younger students' : 'Date not posted yet'; const gap = K.dayGap(today(), due); return closed ? `Closed ${day(due)}` : expected ? `Around ${day(due)}` : `Due ${day(due)}, <span class="${gap >= 0 && gap <= 14 ? 'near' : ''}">${K.awayText(gap)}</span>`; };
+function findRow(s, r) {
+  const { x } = r, old = r.expected && !x.unsure;   // old: worked out from an earlier class, so notes about that round no longer apply
+  return `<li><div class="what"><h3>${siteLink(x.url, x.name)}</h3><p class="small muted">${esc(x.by)}</p><p><b>${esc(x.amount)}</b></p>
+    ${r.group === 'no' ? `<p class="small">${r.no.map(esc).join('. ')}.</p>` : r.group === 'closed' ? '' : `<ul class="why" aria-label="Why it fits">${r.why.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${r.ask.length ? `<p class="small"><b>Missing:</b> ${esc(andList(r.ask))}</p>` : ''}${r.flags.length ? `<ul class="flags" aria-label="Check these yourself">${r.flags.map(f => `<li>${f.kind === 'money' ? '<b>Money:</b> ' : ''}${esc(f.text)}</li>`).join('')}</ul>` : ''}${x.note && !old ? `<p class="small muted">${esc(x.note)}</p>` : ''}`}</div>
+    <div class="do"><p class="due2">${sayDue(r.due, r.expected, r.closed)}</p>${old && r.due ? '<p class="small muted">Expected, from the last round</p>' : ''}${r.opens ? `<p class="small muted">Opens ${day(r.opens)}</p>` : ''}${['fit', 'ask'].includes(r.group) ? s.tracked?.[x.id] ? '<p class="small"><b>Tracked</b></p>' : `<button data-track="${x.id}" aria-label="Track ${esc(x.name)}">${r.due ? 'Track deadline' : 'Track'}</button>` : ''}</div></li>`;
+}
+const trackRow = t => `<li><div><b>${t.x ? siteLink(t.x.url, t.name) : esc(t.name)}</b><p class="small muted">${t.status === 'plan' && t.due && t.due < today() ? `Was due ${day(t.due)}` : t.status !== 'plan' && t.due ? `Deadline ${day(t.due)}` : sayDue(t.due, t.expected)} <button class="text" data-when="${esc(t.id)}" aria-label="${t.due ? 'Change' : 'Add'} the date for ${esc(t.name)}">${t.due ? 'Change' : 'Add date'}</button></p></div>
+  <select data-state="${esc(t.id)}" aria-label="Status of ${esc(t.name)}">${Object.entries(Fund.TRACK).map(([k, n]) => opt(k, n, t.status)).join('')}</select><button class="text" data-untrack="${esc(t.id)}" aria-label="Stop tracking ${esc(t.name)}">Remove</button></li>`;
+// Shown once per student, before anything can be entered. Nothing is saved until the details are.
+function agreeForm(s) {
+  const kid = isStudent();
+  form({ title: 'Before you add these details', save: 'Agree and continue', body: `<p>BoundFor can keep ${kid ? 'your' : `${esc(first(s))}’s`} GPA, test scores, activities, ethnicity and citizenship. Every one is optional.</p>
+    <ul class="losing"><li><b>Why:</b> only to show which scholarships may fit.</li><li><b>Who can see them:</b> ${kid ? 'you and each parent linked to you' : `${esc(first(s))} and each linked parent`}, and BoundFor’s administrators.</li><li><b>Where they go:</b> into ${kid ? 'your' : 'this student’s'} BoundFor record. They are not sent to sponsors or any search service.</li><li><b>Changing your mind:</b> you can edit or remove them at any time.</li></ul>
+    <p class="small muted">BoundFor does not ask about family income. Scholarships with an income rule are labeled instead.${kid ? ' If you are under 18, check with a parent first.' : ''} The <a href="#privacy" target="_blank">Privacy page</a> has more.</p>
+    <label class="check"><input type="checkbox" name="ok"><span>${kid ? 'I agree to BoundFor keeping these details.' : `I agree to BoundFor keeping these details${s.visiting ? ', and the family has said yes' : ` as ${esc(first(s))}’s parent or guardian`}.`}</span></label>`,
+    onSave: async v => { if (!v.ok) throw new Error('Check the box to continue.'); setTimeout(() => detailsForm(s, { by: me.name, on: today() })); } });
+}
+function detailsForm(s, agreed) {
+  const m = s.match || {}, n = (k, t, note, min, max, step) => `<label title="${note}">${t}<input type="number" name="${k}" title="${note}" min="${min}" max="${max}" step="${step}" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`;
+  const picks = (k, title, note, list) => `<fieldset class="picks"><legend class="lab">${title}<small>${note}</small></legend><div class="chips">${Object.entries(list).map(([v, t]) => `<label><input type="checkbox" name="${k}" value="${v}"${(m[k] || []).includes(v) ? ' checked' : ''}>${t}</label>`).join('')}</div></fieldset>`;
+  const d = form({ title: 'Scholarship details', save: 'Save details', body: `<p class="small muted">Fill in only what you want to. Major, state and graduation year come from ${isStudent() ? 'your profile' : `${esc(first(s))}’s details`}.</p>
+    <div class="fields four">${n('gpa', 'GPA, unweighted', 'From 0 to 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'From 0 to 6.0, if the school gives one', 0, 6, .01)}${n('sat', 'SAT', 'From 400 to 1600', 400, 1600, 10)}${n('act', 'ACT', 'From 1 to 36', 1, 36, 1)}</div>
+    ${picks('acts', 'Activities', 'Choose any that fit', Fund.ACTS)}
+    ${picks('eth', 'Ethnicity', 'Optional. Some scholarships ask for it', Fund.ETH)}
+    <label class="cit">Citizenship<small>Optional. Many scholarships ask for it</small><select name="cit">${opt('', 'Prefer not to say', m.cit || '')}${Object.entries(Fund.CIT).map(([k, t]) => opt(k, t, m.cit)).join('')}</select></label>`,
+    onSave: async (v, f) => { const all = new FormData(f), val = k => v[k] === '' ? '' : Number(v[k]);
+      await store.saveMatch(s.id, { gpa: val('gpa'), gpaW: val('gpaW'), sat: val('sat'), act: val('act'), acts: all.getAll('acts'), eth: all.getAll('eth'), cit: v.cit, agreed: agreed || { by: me.name, on: today() } }); await reload('Details saved'); },
+    danger: s.match && 'Remove details', onDanger: () => { ask('Remove scholarship details?', `This deletes ${isStudent() ? 'your' : `${esc(first(s))}’s`} GPA, test scores, activities, ethnicity and citizenship from BoundFor, and the matches go away. Tracked scholarships stay. This can’t be undone.`, 'Remove details',
+      async () => { await store.deleteMatch(s.id); d.close(); d.remove(); await reload('Details removed'); }); return false; } });
+}
+
 /* ---------- compare ---------- */
 function comparePage() {
   const s = students.find(x => x.id === compare.sid) || deciding();
@@ -720,7 +792,7 @@ function profilePage() {
   page.innerHTML = `<div class="wrap"><section><h1>Your profile</h1>${me.lastLogin ? `<p class="muted" id="last">Last login: ${esc(moment(me.lastLogin))}</p>` : ''}</section><section><form id="pf" class="fields" novalidate style="max-width:680px">${adminOnly() ? `<label>Name<input name="name" required pattern=".*\\S.*" title="Enter a name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>` : personFields(me)}<label>Email<input value="${esc(user.email)}" readonly></label>${s ? sideField(s.side) + majorField(s.major) + yearField(s.gradYear) : ''}<p class="err wide" role="alert"></p><div class="actions wide"><button class="go">Save changes</button></div></form></section>
   ${s ? `<section>${familyAccess(s)}</section>` : ''}
   <section class="zone"><div><h2>Export my data</h2><p class="muted small">${isStudent() ? 'Downloads a copy of your profile and everything in your record.' : adminOnly() ? 'Downloads a copy of your own profile.' : 'Downloads a copy of your profile and everything for each student linked to you.'} It’s an Excel file, which Numbers and Google Sheets can open too.</p></div><button id="mine">Export my data</button></section>
-  ${kids.length ? `<section id="kids"><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost and scholarship, for everyone linked. This cannot be undone.</p><ul class="wipes">${kids.map(x => { const no = whyNot(x); return `<li data-kid="${esc(x.id)}"><div>${esc(x.name)}${no ? `<p class="small muted">${esc(no)} To remove only yourself, use Family access on <a href="#student-${esc(x.id)}">${esc(first(x))}’s dashboard</a>.</p>` : ''}</div>${no ? '' : `<button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button>`}</li>`; }).join('')}</ul></section>` : ''}
+  ${kids.length ? `<section id="kids"><h2>Delete a student</h2><p class="muted small" style="margin:4px 0 10px">Removes every college, cost, scholarship and scholarship detail, for everyone linked. This cannot be undone.</p><ul class="wipes">${kids.map(x => { const no = whyNot(x); return `<li data-kid="${esc(x.id)}"><div>${esc(x.name)}${no ? `<p class="small muted">${esc(no)} To remove only yourself, use Family access on <a href="#student-${esc(x.id)}">${esc(first(x))}’s dashboard</a>.</p>` : ''}</div>${no ? '' : `<button class="danger" data-wipe="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">Delete</button>`}</li>`; }).join('')}</ul></section>` : ''}
   ${swap ? `<section class="zone"><div><h2>${swap === 'admin' ? 'Administrator only' : 'Also a parent?'}</h2><p class="muted small">${swap === 'admin' ? 'You have no students linked. If you only run BoundFor, switch to an account without the parent pages.' : 'Switch to an account with a dashboard for your own students. You stay an administrator.'}</p></div><button id="swap">${swap === 'admin' ? 'Switch to administrator only' : 'Add the parent pages'}</button></section>` : ''}
   <section class="zone"><div><h2>Delete my account</h2><p class="muted small">${isStudent() ? 'Removes your sign-in and everything in your record, for everyone linked.' : adminOnly() ? 'Removes your sign-in, profile and administrator access.' : 'Removes your sign-in and your link to each student.'} This cannot be undone.</p></div><button class="danger" id="bye">Delete my account</button></section></div>`;
   if (s) wireFamily(s);
@@ -735,7 +807,7 @@ function profilePage() {
 // Everything saved for this person as an Excel file, one tab for each kind of record.
 // Student codes are left out, because anyone with a code can join the family.
 function mySheets() {
-  const stateName = k => STATES.find(([v]) => v === k)?.[1] || k, solo = isStudent(), who = s => solo ? '' : s.name, YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'], name = { t: 'Student' };
+  const solo = isStudent(), who = s => solo ? '' : s.name, YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'], name = { t: 'Student' };
   const M = t => ({ t, k: 'money' }), D = t => ({ t, k: 'date' }), N = t => ({ t, k: 'num' }), T = (t, w) => ({ t, w }), P = t => ({ t, k: 'pct' }), each = fn => students.flatMap(s => s.colleges.flatMap(c => fn(s, c)));
   const people = [...(solo ? [] : [[me.name, adminOnly() ? 'Administrator' : 'Parent', user.email, me.city, stateName(me.state), '', '', '', '', moment(me.lastLogin), moment(new Date())]]), ...students.map(s => [s.name, 'Student', s.email || (solo ? user.email : ''), s.city, stateName(s.state), s.gradYear, majorName(s.major) || 'Undecided', s.side === 'm' ? 'Men’s' : s.side === 'w' ? 'Women’s' : '', s.parentUids.map(u => s.parentNames?.[u] || 'Parent').join(', '), ...(solo ? [moment(me.lastLogin), moment(new Date())] : [])])];
   const team = p => [p.tier || (p.has ? 'Not ranked' : 'No team'), p.score, [p.has && p.status, p.has && p.detail].filter(Boolean).join('. ')];
@@ -749,6 +821,8 @@ function mySheets() {
     { name: 'Colleges', rows: colleges, freeze: solo ? 1 : 2, cols: [name, T('College', 44), T('City'), T('State'), T('Status'), D('Date applied'), D('Date offered'), T('Tuition rate', 18), M('Tuition and fees'), M('Housing and dining'), M('Books and supplies'), M('Travel and personal'), M('Total cost, freshman year'), M('Merit scholarships'), M('Athletic scholarships'), M('Grants'), M('External scholarships'), M('Left to pay, freshman year'), M('Loans offered'), M('Work-study offered'), M('Total cost, four years'), M('Awards, four years'), M('Left to pay, four years'), T('Source of costs'),
       N('Academic rating, of 100'), T('U.S. News rank'), P('Graduation rate'), P('Admission rate'), M('Typical pay, same major'), T('Soccer', 13), N('Soccer rating, of 100'), T('Soccer details', 40), T('Track and field', 13), N('Track rating, of 100'), T('Track details', 40), ...L.INCOMES.map(([, n]) => ({ t: `Typical price, income ${n[0].toLowerCase() + n.slice(1)}`, k: 'money', w: 17 })), T('Net price calculator', 34)] },
     { name: 'Scholarships and aid', rows: awards, freeze: solo ? 1 : 2, cols: [name, T('Award', 32), T('Type', 21), T('From', 44), ...YEARS.map(M), M('Four-year total')] },
+    { name: 'Scholarship details', rows: students.filter(s => s.match).map(({ match: m, ...s }) => [who(s), m.gpa, m.gpaW, m.sat, m.act, (m.acts || []).map(k => Fund.ACTS[k]).join(', '), (m.eth || []).map(k => Fund.ETH[k]).join(', '), Fund.CIT[m.cit], m.agreed?.by, m.agreed?.on]), cols: [name, N('GPA, unweighted'), N('GPA, weighted'), N('SAT'), N('ACT'), T('Activities', 40), T('Ethnicity', 34), T('Citizenship', 20), T('Agreed by'), D('Agreed on')] },
+    { name: 'Scholarships tracked', rows: students.flatMap(s => Fund.tracked(s, today()).map(t => [who(s), t.name, Fund.TRACK[t.status], t.due, t.expected ? 'Yes' : '', t.x?.url])), freeze: solo ? 1 : 2, cols: [name, T('Scholarship', 44), T('Status', 20), D('Deadline'), T('Expected date only'), T('Website', 44)] },
     { name: 'Deadlines', rows: students.flatMap(s => dueOf(s, s.colleges).sort((a, b) => a.date.localeCompare(b.date)).map(d => [who(s), d.date, d.name, d.college.name, d.done ? 'Yes' : 'No'])), cols: [name, D('Date'), T('Deadline', 34), T('College', 44), T('Done')] },
     { name: 'Next steps', rows: each((s, c) => stepsOf(s, c).map(t => [who(s), c.name, t.name, t.date, t.done ? 'Yes' : 'No'])), cols: [name, T('College', 44), T('Step', 38), D('Due'), T('Done')] },
     { name: 'Contacts', rows: each((s, c) => (c.contacts || []).map(p => [who(s), c.name, p.name, p.area, p.title, p.email, p.phone, p.last, p.note])), cols: [name, T('College', 44), T('Name'), T('For'), T('Job title'), T('Email'), T('Phone'), D('Last contact'), T('Notes', 48)] },
@@ -758,7 +832,7 @@ const exportMine = () => download(`boundfor-my-data-${today()}.xlsx`, workbook(m
 async function accountForm() {
   if (admin && (await store.listAdmins()).length < 2) return ask('Add another administrator first', 'You are the only administrator. Without one, nobody can manage settings or backups. Add someone on the Admin page, then delete your account.', 'Go to Admin', async () => go('admin'));
   const plan = K.planLeave(students, user.uid), out = plan.filter(p => p.action === 'delete').map(p => p.student), stay = plan.filter(p => p.action === 'leave').map(p => p.student);
-  const lose = [...new Set(out.flatMap(s => s.parentUids.filter(u => u !== user.uid).map(u => s.parentNames?.[u] || 'A linked parent')))], what = 'colleges, costs, scholarships, deadlines and contacts';
+  const lose = [...new Set(out.flatMap(s => s.parentUids.filter(u => u !== user.uid).map(u => s.parentNames?.[u] || 'A linked parent')))], what = 'colleges, costs, scholarships, scholarship details, deadlines and contacts';
   const lines = [isStudent() ? `Your ${what}.${lose.length ? ` <b>${esc(andList(lose))}</b> will no longer see them.` : ''}` : out.length ? `Every record for <b>${esc(andList(out.map(s => s.name)))}</b>, because nobody else is linked: ${what}.` : '', 'Your profile and sign-in, and the copy saved on this device.', admin ? 'Your administrator access.' : ''].filter(Boolean);
   form({ title: 'Delete your account?', save: 'Delete my account', body: `<p>This deletes:</p><ul class="losing">${lines.map(t => `<li>${t}</li>`).join('')}</ul>${stay.length ? `<p><b>${esc(andList(stay.map(s => s.name)))}</b> will stay for the others who are linked. You will no longer see ${stay.length > 1 ? 'them' : esc(first(stay[0]))}.</p>` : ''}
     <p>It cannot be undone.${store.demo ? '' : ' Google will ask you to sign in once more.'} You may want a copy first.</p><div><button type="button" id="copyfirst">Export my data</button></div><label>Type ${esc(me.name)} to confirm<input name="n" autocomplete="off"></label>`,
@@ -833,6 +907,7 @@ async function adminPage() {
   <div><h2>Administrators</h2><p class="small muted" style="margin:6px 0 10px">Administrators can see and change every family’s records.</p><ul class="rows">${admins.map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0"><span style="overflow-wrap:anywhere">${esc(a)}</span>${a === user.email.toLowerCase() ? '<span class="muted small">You</span>' : `<button class="text" data-ad="${esc(a)}">Remove</button>`}</li>`).join('')}</ul><div class="actions" style="margin-top:12px"><button id="addad">Add an administrator</button></div></div></section>
   <section><div class="head"><div><h2>Families’ records</h2><p class="small muted">Find, open, change or delete anyone’s record.</p></div><a class="btn" href="#records">Open records</a></div></section>
   <section><div class="head"><div><h2>Invitations</h2><p class="small muted">A new family needs one to sign up. After that, they add family members with the student code.</p></div><button id="ask">Create an invitation</button></div>${invites.length ? `<ul class="wipes">${invites.map(i => { const gone = i.expires < new Date().toISOString(); return `<li><div><b>${K.showCode(i.id)}</b>${i.note ? ` for ${esc(i.note.replace(/^for /i, ''))}` : ''}<p class="small muted">${i.left < 1 ? 'Used' : gone ? 'Expired ' + day(i.expires.slice(0, 10)) : `${i.places > 1 ? `${i.left} of ${i.places} places left` : 'Not used yet'}. Expires ${day(i.expires.slice(0, 10))}`}</p></div><div class="actions" style="flex-wrap:nowrap">${i.left > 0 && !gone ? `<button data-copy="${esc(i.id)}">Copy link</button>` : ''}<button class="text" data-uninvite="${esc(i.id)}">${i.left > 0 && !gone ? 'Cancel' : 'Remove'}</button></div></li>`; }).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
+  ${awardsAdmin()}
   <section><h2>College data</h2><p style="margin:8px 0 14px">Looks up every college again for all families: location, published costs, typical prices, academic measures, majors and U.S. News rank. ${settings.refreshed ? `Last refreshed ${day(settings.refreshed)}.` : ''}</p><div class="actions"><button id="rf">Refresh all colleges</button></div></section>
   <section><h2>Rankings</h2><p style="margin:8px 0 14px">Soccer ratings use the NCAA RPI for fall 2026 (75%) and win record (25%). Track ratings use the final FloTrack 2026 outdoor team rankings and the 2026 NCAA outdoor championship finish. U.S. News 2027 ranks by major cover business, computer science, economics, engineering, nursing and psychology, and only some schools. Update them after each season: download the file, change the numbers and import it. ${settings.ranksDate ? `Last imported ${day(settings.ranksDate)}.` : ''}</p><div class="actions"><button id="rx">Download rankings (CSV)</button><button id="ri">Import rankings (CSV)</button></div></section>
   <section><h2>All data</h2><p style="margin:8px 0 14px">The backup holds every family’s records and is locked with a password. Importing a backup adds its records and replaces any that share the same id. Nothing else is deleted.</p><div class="actions"><button id="dx">Export backup (JSON)</button><button id="di">Import backup (JSON)</button></div></section></div>`;
@@ -849,9 +924,21 @@ async function adminPage() {
   act('#rx', async () => download('boundfor-rankings.csv', L.ranksCSV(), 'text/csv'));
   $('#dx').onclick = backupForm; if ($('#dx2')) $('#dx2').onclick = backupForm;
   $('#di').onclick = restoreForm;
-  act('#rf', refreshAll);
+  act('#rf', refreshAll); wireAwardsAdmin();
   const fileForm = (title, note, accept, read) => form({ title, save: 'Import', body: `<p>${note}</p><label>File<input type="file" name="f" accept="${accept}" required></label>`, onSave: async (v, f) => { const t = await f.f.files[0].text(); await read(t); } });
   $('#ri').onclick = () => fileForm('Import rankings', 'This replaces all current rankings.', '.csv', async t => { const { ranks, count } = L.readRanksCSV(t); await store.saveRanks(ranks); await L.loadDirectory(ranks); await store.saveSettings({ ranksDate: today() }); settings.ranksDate = today(); await adminPage(); toast(`Rankings imported for ${count} schools`); });
+}
+
+/* ---------- the shared scholarship list, for administrators ---------- */
+function awardsAdmin() {
+  const n = Fund.LIST.filter(Fund.needsNeed).length;
+  return `<section id="awards"><h2>Scholarships</h2><p class="small muted">${plural(Fund.LIST.length, 'scholarship')} on the list every family is matched with. Last refreshed ${stamp(Fund.CHECKED)}.</p>
+  <label class="check" style="min-height:44px"><input type="checkbox" id="neednow"${showNeed() ? ' checked' : ''}><span>Include scholarships that require financial need</span></label><p class="small muted" style="padding-left:30px">${showNeed() ? `${n} on the list require it. Turn this off to hide them from every family.` : `${n} are hidden from every family.`} Ones that only consider need stay on the list, with a label. Families keep any they already track.</p></section>`;
+}
+function wireAwardsAdmin() {
+  $('#neednow').onchange = async e => { const on = e.target.checked, v = { needAwards: on }; e.target.disabled = true;
+    try { await store.saveSettings(v); Object.assign(settings, v); const y = scrollY; await adminPage(); scrollTo(0, y); toast(on ? 'Need-based scholarships included' : 'Need-based scholarships hidden'); $('#neednow').focus({ preventScroll: true }); }
+    catch (x) { toast(problem(x)); e.target.checked = !on; e.target.disabled = false; } };
 }
 
 async function refreshAll() {
