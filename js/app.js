@@ -9,7 +9,7 @@ import * as I from './install.js';
 import * as Fund from './scholarships.js';
 import { CHANGES as LOG } from './changes.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
-document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#whats-new">What’s new</a> <a class="pv" href="#privacy">Privacy</a>`;
+document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" id="news" href="#whats-new" hidden>What’s new</a> <a class="pv" href="#privacy">Privacy</a>`;
 if (firebaseConfig) I.startWorker();
 // ?preview=parent, maya, jordan or jackson opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya, and ?preview=avery opens Jackson.
 const look = firebaseConfig && ['parent', 'maya', 'jordan', 'jackson', 'student', 'avery'].find(r => r === new URLSearchParams(location.search).get('preview'));
@@ -106,7 +106,7 @@ function drawNav(view) {
   const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['scholarships', 'Scholarships']]), ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard">${LOGO()}</a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section><a class="btn" href="#profile"${view === 'profile' ? ' aria-current="page"' : ''}>Edit profile</a><a class="btn" href="#whats-new">What’s new</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section><a class="btn" href="#profile"${view === 'profile' ? ' aria-current="page"' : ''}>Edit profile</a>${seesNews() ? '<a class="btn" href="#whats-new">What’s new</a>' : ''}${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
   pinNav();
   const pic = $('.face img', nav); if (pic) pic.onerror = () => pic.remove();
   const b = $('.menu>button', nav), m = $('.menu div', nav);
@@ -158,14 +158,20 @@ document.addEventListener('visibilitychange', async () => {
   try { await reload(); } catch (e) { console.warn(e); }
 });
 
+// No account without a name and state.
+const needsSetup = () => !me || !me.name?.trim() || (adminOnly() ? !admin : !me.state) || (isStudent() && !own());
+// The change log is only for people signed in to their own account, not visitors looking around the sample family.
+const seesNews = () => !!user && !needsSetup() && !look;
 let last;
 async function route() {
   if (me) store.seen();
-  const info = { '#privacy': privacyPage, '#whats-new': newsPage }[location.hash];   // open to everyone, signed in or not
+  $('#news').hidden = !seesNews();
+  if (look && location.hash === '#whats-new') history.replaceState(null, '', '#dashboard');
+  const info = location.hash === '#privacy' ? privacyPage : location.hash === '#whats-new' && seesNews() ? newsPage : null;   // privacy is open to everyone, signed in or not
   if (info) { const h = location.hash.slice(1); if (me) drawNav(h); else nav.innerHTML = ''; info(); if (last !== h) scrollTo(0, 0); last = h; return; }
   if (!user) return login();
   if (!/^#(student|college|scholarships)-/.test(location.hash) && visiting()) students = students.filter(s => !s.visiting);
-  if (!me || !me.name?.trim() || (adminOnly() ? !admin : !me.state) || (isStudent() && !own())) return welcome();   // no account without a name and state
+  if (needsSetup()) return welcome();
   const h = location.hash.slice(1) || 'dashboard', [, kind, id] = h.match(/^(student|college|scholarships)-(.+)$/) || [];
   let view = kind || h; if (['admin', 'records'].includes(view) && !admin) view = 'dashboard';
   if (adminOnly() && (['dashboard', 'compare', 'print'].includes(view) || h === 'scholarships')) view = 'records';
@@ -210,7 +216,7 @@ const NEWS = `<p class="muted">What has changed in BoundFor, newest first.</p>${
 const newsPage = () => infoPage('What’s new', NEWS);
 // Opened over the sign-up form, so nothing typed there is lost.
 function infoDialog(title, html) { const d = form({ title, save: '', body: `<div class="prose">${html}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
-document.addEventListener('click', e => { const a = $('#setup') && e.target.closest?.('a[href="#privacy"],a[href="#whats-new"]'); if (!a) return; e.preventDefault(); a.hash === '#privacy' ? infoDialog('Privacy', PRIVACY) : infoDialog('What’s new', NEWS); });
+document.addEventListener('click', e => { const a = $('#setup') && e.target.closest?.('a[href="#privacy"]'); if (!a) return; e.preventDefault(); infoDialog('Privacy', PRIVACY); });
 
 /* ---------- sign in and first visit ---------- */
 function login() {
