@@ -79,7 +79,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 - The Scholarships page compares a student's details with the list in `js/scholarships.js`. It runs in the browser, and no student details are sent to an outside service.
 - Details are optional: GPA, test scores, activities, ethnicity and citizenship. Someone agrees to a short notice first. Family income is never asked for. Scholarships with an income or need rule are labeled.
 - Details are saved in `match` on the student's record and tracked scholarships in `tracked`, so the student's own privacy rules cover both.
-- The list needs checking by hand. Compare each entry with its sponsor's page, update it, then change `CHECKED`, the “last refreshed” date and time on the Scholarships and Admin pages. Write it in UTC, like `2026-12-31T02:16Z`. Each person sees it in their own time zone. A date is for the class in `cls`. Later classes see it as an expected date until the entry is updated. Never reuse an `id`.
+- The list needs checking by hand. Compare each entry with its provider's page, update it, then change `CHECKED`, the “last refreshed” date and time on the Scholarships and Admin pages. Write it in UTC, like `2026-12-31T02:16Z`. Each person sees it in their own time zone. A date is for the class in `cls`. Later classes see it as an expected date until the entry is updated. Never reuse an `id`.
 - On the Admin page, an administrator can hide every scholarship that requires financial need, for all families. The choice is `needAwards` in `config/app`. Entries that require it use `must()` in the list.
 
 ## Who can see what
