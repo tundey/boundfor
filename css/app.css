@@ -154,12 +154,10 @@ nav a:has(.dot){position:relative}.dot{position:absolute;top:6px;right:3px;width
 .zone{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
 
 /* scholarships */
-.finds,.tracks,.why,.flags{list-style:none;margin:0;padding:0}.finds>li{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:4px 32px;border-top:1px solid var(--line);padding:12px 0}.finds>li:first-child{border-top:0;padding-top:4px}
-.what{display:grid;gap:2px;align-content:start}.what h3 a{text-underline-offset:3px}.why{display:flex;flex-wrap:wrap;gap:3px 18px;font-size:15px}.why li::before{content:"✓" / "";font-weight:700;margin-right:6px;color:var(--navy)}
+.finds,.tracks,.why,.flags{list-style:none;margin:0;padding:0}.finds>li{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:12px 32px;border-top:1px solid var(--line);padding:20px 0}.finds>li:first-child{border-top:0;padding-top:4px}
+.what{display:grid;gap:6px;align-content:start}.what h3 a{text-underline-offset:3px}.why{display:flex;flex-wrap:wrap;gap:3px 18px;font-size:15px}.why li::before{content:"✓" / "";font-weight:700;margin-right:6px;color:var(--navy)}
 .flags{display:flex;flex-wrap:wrap;gap:6px}.flags li{background:var(--warn);color:var(--onwarn);font-size:14px;line-height:1.35;border-radius:6px;padding:4px 10px}
-.do{display:flex;gap:4px 16px;align-items:center;justify-content:space-between;align-self:start}.due2{font-weight:700;font-size:15px}.due2 span{display:block}
-.more{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}.more details[open]{flex-basis:100%}.more summary,.folds .more summary{cursor:pointer;font-size:14px;font-weight:600;padding:6px 0;min-height:32px;width:fit-content;color:var(--slate)}.more details>div{display:grid;gap:8px;padding:2px 0 6px}.more .flags li{padding:2px 8px}
-.do .near,.tracks .near{color:var(--onwarn);font-weight:700}
+.do{display:grid;gap:6px;align-content:start;justify-items:start}.due2{font-weight:700}.due2 span{display:block}.do .near,.tracks .near{color:var(--onwarn);font-weight:700}
 .tracks li{display:grid;grid-template-columns:minmax(0,1fr) 210px auto;gap:8px 16px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.tracks p .text{min-height:32px;font-size:14px}
 .picks{border:0;padding:0;margin:0;min-width:0}.picks legend{padding:0;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
 dialog:has(.picks){width:min(820px,calc(100vw - 24px))}dialog:has(.picks) form{padding:22px 26px 0;gap:14px}dialog:has(.picks) .four{gap:10px 16px}dialog:has(.picks) .four input{min-height:40px;padding-block:7px}.picks .chips{gap:6px}.picks .chips label{min-height:38px;padding:0 12px;gap:7px;font-size:14px}
