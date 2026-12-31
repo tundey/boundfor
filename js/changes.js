@@ -2,6 +2,7 @@
 // Leave out administrator-only changes and anything not on the live site yet. Kinds: New, Improved, Fixed, Removed.
 export const CHANGES = [
   ['2026-12-31', [
+    ['New', 'A Scholarships page that shows which scholarships may fit a student, and lets you track the ones you like. The details you add are optional, and the Privacy page explains how they are used.'],
     ['New', 'This page, which lists what has changed in BoundFor and when. Open it from the account menu or the bottom of any page.'],
   ]],
   ['2026-12-27', [
