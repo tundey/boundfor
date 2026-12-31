@@ -15,7 +15,7 @@
 import { entryYear } from './calc.js';
 
 export const CHECKED = '2026-12-31T02:16Z';   // when every entry was last compared with its source, in UTC. Pages show it in the reader's own time zone
-export const ETH = { black: 'Black or African American', hisp: 'Hispanic or Latino', asian: 'Asian', nhpi: 'Native Hawaiian or Pacific Islander', aian: 'American Indian or Alaska Native', mena: 'Middle Eastern or North African', white: 'White', more: 'Another background' };
+export const ETH = { black: 'Black or African American', aian: 'American Indian or Alaska Native', nhpi: 'Native Hawaiian or Pacific Islander', mena: 'Middle Eastern or North African', hisp: 'Hispanic or Latino', asian: 'Asian', white: 'White', more: 'Another background' };   // this order takes the fewest lines: two on a laptop, six on a phone
 export const CIT = { us: 'U.S. citizen', pr: 'Permanent resident', other: 'Another status' };
 export const ACTS = { service: 'Community service', lead: 'Leadership', sport: 'Sports', stem: 'STEM or robotics', arts: 'Arts or music', write: 'Writing or speech', job: 'Paid job' };
 const need = text => ({ kind: 'money', text }), must = text => ({ kind: 'money', text, must: true }), also = text => ({ kind: 'other', text });
