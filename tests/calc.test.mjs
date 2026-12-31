@@ -127,3 +127,6 @@ test('need-based scholarships can be hidden', () => {
   for (const id of ['amazon', 'jrf', 'apia', 'mdaccess', 'gates', 'cooke', 'ronbrown', 'horatio']) { assert.ok(all.includes(id)); assert.ok(!cut.includes(id)); }
   assert.ok(cut.includes('hsf')); assert.equal(all.length - cut.length, 8);
 });
+test('what’s new has real dates, newest first', async () => { const { CHANGES } = await import('../js/changes.js'), dates = CHANGES.map(([d]) => d);
+  assert.deepEqual(dates, [...new Set(dates)].sort().reverse());
+  for (const [d, items] of CHANGES) { assert.equal(new Date(d + 'T12:00Z').toISOString().slice(0, 10), d); assert.ok(items.length); for (const [k, t] of items) { assert.ok(['New', 'Improved', 'Fixed', 'Removed'].includes(k)); assert.ok(t); } } });

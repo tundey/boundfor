@@ -92,6 +92,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 ## Files
 
 - People can export their own data as an Excel file, and delete their account, on the Profile page. Parents delete a single student there too. A student's record goes with them. A parent's students stay if anyone else is linked. Backup files made earlier still hold the deleted records, and importing one brings them back, so delete old backups.
+- The What’s new page is the list in `js/changes.js`. Add an entry with every change families would notice, dated the day it goes live.
 - The Privacy page is `PRIVACY` in `js/app.js`. Update it, and its date, whenever the app stores or sends something new.
 - Backups are locked with a password chosen at export (AES-256, `lock.js`). A lost password cannot be recovered. Backups from before this change are plain files and still import.
 - Nothing is backed up automatically. The Admin link shows a dot when no backup has been exported for 30 days.

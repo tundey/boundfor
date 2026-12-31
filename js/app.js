@@ -7,8 +7,9 @@ import { workbook } from './xlsx.js';
 import { lock, unlock, isLocked } from './lock.js';
 import * as I from './install.js';
 import * as Fund from './scholarships.js';
+import { CHANGES as LOG } from './changes.js';
 const FIRST_YEAR = 2026, OWNER = 'Tundey Akinsanya', year = new Date().getFullYear();
-document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#privacy">Privacy</a>`;
+document.getElementById('foot').innerHTML = `BoundFor © ${year > FIRST_YEAR ? FIRST_YEAR + '–' + year : FIRST_YEAR} <a href="mailto:tundey@gmail.com">${OWNER}</a> <a class="pv" href="#whats-new">What’s new</a> <a class="pv" href="#privacy">Privacy</a>`;
 if (firebaseConfig) I.startWorker();
 // ?preview=parent, maya, jordan or jackson opens the live site with a sample family. No account, nothing saved. The older ?preview=student still opens Maya, and ?preview=avery opens Jackson.
 const look = firebaseConfig && ['parent', 'maya', 'jordan', 'jackson', 'student', 'avery'].find(r => r === new URLSearchParams(location.search).get('preview'));
@@ -105,7 +106,7 @@ function drawNav(view) {
   const links = [...(adminOnly() ? [['records', 'Records']] : [['dashboard', 'Dashboard'], ['compare', 'Compare'], ['scholarships', 'Scholarships']]), ['profile', 'Profile'], ...(admin ? [['admin', `Admin${backupDue() ? '<span class="dot"></span><span class="sr">, backup due</span>' : ''}`]] : [])];
   nav.innerHTML = `${store.demo ? '<div class="preview"><span>You are looking around with a made-up family and sample numbers. Nothing is saved.</span> <button class="text leave">Create my account</button></div>' : ''}<div class="wrap"><a class="logo" href="#dashboard" aria-label="BoundFor dashboard">${LOGO()}</a>
   <nav aria-label="Main">${links.map(([h, t]) => `<a href="#${h}"${h === view ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
+  <div class="menu"><button aria-expanded="false" aria-haspopup="true" aria-label="${esc(me.name)}, account menu">${face()}<span class="myname">${esc(me.name)}</span><span class="myfirst">${esc(first(me))}</span><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1.500l5 5 5-5"/></svg></button><div hidden><p class="small muted">${esc(user.email)}</p><a class="btn" href="#profile">Edit profile</a><section class="modes" aria-label="Colors">Colors<span>${MODES.map(([k, n]) => `<button data-mode-pick="${k}" aria-pressed="${k === window.colors.get()}"${k === 'auto' ? ' title="Same as this device"' : ''}>${n}</button>`).join('')}</span></section><a class="btn" href="#whats-new">What’s new</a>${I.installed() ? '' : '<button class="inst">Install app</button>'}<button class="out">${look ? 'Leave preview' : 'Log out'}</button></div></div></div>`;
   pinNav();
   const pic = $('.face img', nav); if (pic) pic.onerror = () => pic.remove();
   const b = $('.menu>button', nav), m = $('.menu div', nav);
@@ -160,7 +161,8 @@ document.addEventListener('visibilitychange', async () => {
 let last;
 async function route() {
   if (me) store.seen();
-  if (location.hash === '#privacy') { if (me) drawNav('privacy'); else nav.innerHTML = ''; privacyPage(); if (last !== 'privacy') scrollTo(0, 0); last = 'privacy'; return; }
+  const info = { '#privacy': privacyPage, '#whats-new': newsPage }[location.hash];   // open to everyone, signed in or not
+  if (info) { const h = location.hash.slice(1); if (me) drawNav(h); else nav.innerHTML = ''; info(); if (last !== h) scrollTo(0, 0); last = h; return; }
   if (!user) return login();
   if (!/^#(student|college|scholarships)-/.test(location.hash) && visiting()) students = students.filter(s => !s.visiting);
   if (!me || !me.name?.trim() || (adminOnly() ? !admin : !me.state) || (isStudent() && !own())) return welcome();   // no account without a name and state
@@ -201,12 +203,14 @@ const PRIVACY = `<p class="muted">Last updated December 30, 2026</p>
   <p>The administrator’s backup files are locked with a password. They may hold a copy for a while after you delete. Write to ask for that to be removed too. If you can’t sign in, write and an administrator will delete your data for you.</p>
   <h2>Who BoundFor is for</h2><p>BoundFor is for high school students and their parents or guardians, and everyone confirms that when signing up. It is not for children under 13. New families join by invitation. The invitation code is not kept on your profile.</p>
   <h2>Questions</h2><p>Write to ${OWNER} at <a href="mailto:tundey@gmail.com">tundey@gmail.com</a>. If this page changes, the date at the top changes too.</p>`;
-function privacyPage() {
-  page.innerHTML = `<div class="wrap"><section>${me ? '' : `<a class="logo" href="#dashboard">${LOGO(' style="height:34px;margin-bottom:26px"')}</a>`}<h1>Privacy</h1><div class="prose">${PRIVACY}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`;
-}
+const infoPage = (title, html) => { page.innerHTML = `<div class="wrap"><section>${me ? '' : `<a class="logo" href="#dashboard">${LOGO(' style="height:34px;margin-bottom:26px"')}</a>`}<h1>${title}</h1><div class="prose">${html}</div><p style="margin-top:28px"><a class="btn" href="#dashboard">${me ? 'Back to dashboard' : user ? 'Back to sign-up' : 'Back to sign-in'}</a></p></section></div>`; };
+const privacyPage = () => infoPage('Privacy', PRIVACY);
+/* ---------- what's new ---------- */
+const NEWS = `<p class="muted">What has changed in BoundFor, newest first.</p>${LOG.map(([d, items]) => `<h2><time datetime="${d}">${new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</time></h2><ul class="news">${items.map(([kind, text]) => `<li><b>${kind}</b> <span>${esc(text)}</span></li>`).join('')}</ul>`).join('')}`;
+const newsPage = () => infoPage('What’s new', NEWS);
 // Opened over the sign-up form, so nothing typed there is lost.
-function privacyDialog() { const d = form({ title: 'Privacy', save: '', body: `<div class="prose">${PRIVACY}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
-document.addEventListener('click', e => { if (e.target.closest?.('a[href="#privacy"]') && $('#setup')) { e.preventDefault(); privacyDialog(); } });
+function infoDialog(title, html) { const d = form({ title, save: '', body: `<div class="prose">${html}</div>` }); $('.cancel', d).textContent = 'Close'; d.scrollTop = 0; $('.cancel', d).focus({ preventScroll: true }); }
+document.addEventListener('click', e => { const a = $('#setup') && e.target.closest?.('a[href="#privacy"],a[href="#whats-new"]'); if (!a) return; e.preventDefault(); a.hash === '#privacy' ? infoDialog('Privacy', PRIVACY) : infoDialog('What’s new', NEWS); });
 
 /* ---------- sign in and first visit ---------- */
 function login() {
