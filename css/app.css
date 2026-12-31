@@ -161,7 +161,9 @@ nav a:has(.dot){position:relative}.dot{position:absolute;top:6px;right:3px;width
 .more{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}.more details[open]{flex-basis:100%}.more summary,.folds .more summary{cursor:pointer;font-size:14px;font-weight:600;padding:6px 0;min-height:32px;width:fit-content;color:var(--slate)}.more details>div{display:grid;gap:8px;padding:2px 0 6px}.more .flags li{padding:2px 8px}
 .do .near,.tracks .near{color:var(--onwarn);font-weight:700}
 .tracks li{display:grid;grid-template-columns:minmax(0,1fr) 210px auto;gap:8px 16px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.tracks p .text{min-height:32px;font-size:14px}
-.picks{border:0;padding:0;margin:0}.picks legend{padding:0;margin-bottom:8px}
+.picks{border:0;padding:0;margin:0;min-width:0}.picks legend{padding:0;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+dialog:has(.picks){width:min(820px,calc(100vw - 24px))}dialog:has(.picks) form{padding:22px 26px 0;gap:14px}.picks .chips{gap:6px}.picks .chips label{min-height:38px;padding:0 12px;gap:7px;font-size:14px}
+.cit{grid-template-columns:auto minmax(0,1fr);gap:5px 10px;align-items:baseline}.cit select{grid-column:1/-1;max-width:320px}dialog:has(.picks) .actions{position:sticky;bottom:0;background:var(--card);padding:12px 0 18px}
 
 /* sign in */
 .door{min-height:calc(100vh - 54px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
@@ -196,7 +198,7 @@ body:has(#update:not([hidden])) #toast{bottom:calc(92px + env(safe-area-inset-bo
  .todo li{grid-template-columns:1fr;gap:0;padding:8px 0}.todo .small{padding-left:41px}
  .drow{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding-top:12px}.drow>:first-child{grid-column:1/-1}
  .finds>li{grid-template-columns:minmax(0,1fr)}.tracks li{grid-template-columns:minmax(0,1fr) auto}.tracks li>div{grid-column:1/-1}
- dialog form{padding:20px}.list thead{display:none}.list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 0}.list td{border:0;padding:3px 0}.list td:last-child{text-align:left;grid-column:1/-1}.list td[data-l]:not(:empty)::before{content:attr(data-l) " ";color:var(--slate)}
+ dialog form{padding:20px}dialog:has(.picks) form{padding:18px 18px 0}.picks .chips label{min-height:40px;padding:0 10px}dialog:has(.picks) .actions{flex-wrap:nowrap;gap:6px}dialog:has(.picks) .actions button{font-size:14px;padding-inline:10px;white-space:nowrap}.cit select{max-width:none}.list thead{display:none}.list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 0}.list td{border:0;padding:3px 0}.list td:last-child{text-align:left;grid-column:1/-1}.list td[data-l]:not(:empty)::before{content:attr(data-l) " ";color:var(--slate)}
  /* Two colleges side by side, each row's label above its numbers, names pinned under the menu. */
  .cmpwrap{--w:50%;width:auto;left:0;transform:none}.cmpwrap.many{--w:46%}.cmpwrap .lg{display:none}.cmpwrap .sm{display:inline}.cmpwrap .scroll{margin-inline:-20px;padding-inline:20px}
  .names{display:block;position:sticky;z-index:3;overflow:hidden;background:var(--page);border-bottom:2px solid var(--navy);margin-inline:-20px;padding-inline:20px}.names>div{display:flex}.names a{flex:0 0 var(--w);padding:9px 10px 9px 0;font:700 15px/1.25 "Red Hat Display",sans-serif;text-decoration:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;align-self:flex-end}

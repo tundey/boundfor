@@ -700,10 +700,10 @@ function detailsForm(s, agreed) {
   const m = s.match || {}, n = (k, t, note, min, max, step) => `<label>${t}<small>${note}</small><input type="number" name="${k}" min="${min}" max="${max}" step="${step}" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`;
   const picks = (k, title, note, list) => `<fieldset class="picks"><legend class="lab">${title}<small>${note}</small></legend><div class="chips">${Object.entries(list).map(([v, t]) => `<label><input type="checkbox" name="${k}" value="${v}"${(m[k] || []).includes(v) ? ' checked' : ''}>${t}</label>`).join('')}</div></fieldset>`;
   form({ title: 'Scholarship details', save: 'Save details', body: `<p class="small muted">Fill in only what you want to. Major, state and graduation year come from ${isStudent() ? 'your profile' : `${esc(first(s))}’s details`}.</p>
-    <div class="fields">${n('gpa', 'GPA, unweighted', 'Out of 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'If the school gives one', 0, 6, .01)}${n('sat', 'SAT', '400 to 1600', 400, 1600, 10)}${n('act', 'ACT', '1 to 36', 1, 36, 1)}</div>
+    <div class="fields four">${n('gpa', 'GPA, unweighted', 'Out of 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'If you have one', 0, 6, .01)}${n('sat', 'SAT', '400 to 1600', 400, 1600, 10)}${n('act', 'ACT', '1 to 36', 1, 36, 1)}</div>
     ${picks('acts', 'Activities', 'Choose any that fit', Fund.ACTS)}
-    ${picks('eth', 'Ethnicity', 'Optional. Some scholarships are only for certain backgrounds', Fund.ETH)}
-    <label>Citizenship<small>Optional. Many scholarships have a rule about it</small><select name="cit">${opt('', 'Prefer not to say', m.cit || '')}${Object.entries(Fund.CIT).map(([k, t]) => opt(k, t, m.cit)).join('')}</select></label>`,
+    ${picks('eth', 'Ethnicity', 'Optional. Some scholarships ask for it', Fund.ETH)}
+    <label class="cit">Citizenship<small>Optional. Many scholarships ask for it</small><select name="cit">${opt('', 'Prefer not to say', m.cit || '')}${Object.entries(Fund.CIT).map(([k, t]) => opt(k, t, m.cit)).join('')}</select></label>`,
     onSave: async (v, f) => { const all = new FormData(f), val = k => v[k] === '' ? '' : Number(v[k]);
       await store.saveMatch(s.id, { gpa: val('gpa'), gpaW: val('gpaW'), sat: val('sat'), act: val('act'), acts: all.getAll('acts'), eth: all.getAll('eth'), cit: v.cit, agreed: agreed || { by: me.name, on: today() } }); await reload('Details saved'); },
     danger: s.match && 'Remove details', onDanger: async () => { await store.deleteMatch(s.id); await reload('Details removed'); } });
