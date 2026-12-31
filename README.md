@@ -79,7 +79,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 - The Scholarships page compares a student's details with the list in `js/scholarships.js`. It runs in the browser, and no student details are sent to an outside service.
 - Details are optional: GPA, test scores, activities, ethnicity and citizenship. Someone agrees to a short notice first. Family income is never asked for. Scholarships with an income or need rule are labeled.
 - Details are saved in `match` on the student's record and tracked scholarships in `tracked`, so the student's own privacy rules cover both.
-- The list needs checking by hand. Compare each entry with its sponsor's page, update it, then change `CHECKED`, the “last refreshed” date and time on the Scholarships and Admin pages. Write it in UTC, like `2026-12-31T02:16Z`. Each person sees it in their own time zone. A date is for the class in `cls`. Later classes see it as an expected date until the entry is updated. Never reuse an `id`.
+- The list needs checking by hand. Compare each entry with its provider's page, update it, then change `CHECKED`, the “last refreshed” date and time on the Scholarships and Admin pages. Write it in UTC, like `2026-12-31T02:16Z`. Each person sees it in their own time zone. A date is for the class in `cls`. Later classes see it as an expected date until the entry is updated. Never reuse an `id`.
 - On the Admin page, an administrator can hide every scholarship that requires financial need, for all families. The choice is `needAwards` in `config/app`. Entries that require it use `must()` in the list.
 
 ## Who can see what
@@ -92,7 +92,7 @@ Most track teams, and all soccer teams outside NCAA Division I, show as Not rank
 ## Files
 
 - People can export their own data as an Excel file, and delete their account, on the Profile page. Parents delete a single student there too. A student's record goes with them. A parent's students stay if anyone else is linked. Backup files made earlier still hold the deleted records, and importing one brings them back, so delete old backups.
-- The What’s new page is the list in `js/changes.js`. Add an entry with every change families would notice, dated the day it goes live.
+- The What’s new page is the list in `js/changes.js`. Only people signed in to their own account see it. Add an entry with every change families would notice, dated the day it goes live.
 - The Privacy page is `PRIVACY` in `js/app.js`. Update it, and its date, whenever the app stores or sends something new.
 - Backups are locked with a password chosen at export (AES-256, `lock.js`). A lost password cannot be recovered. Backups from before this change are plain files and still import.
 - Nothing is backed up automatically. The Admin link shows a dot when no backup has been exported for 30 days.

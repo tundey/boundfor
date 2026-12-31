@@ -2,15 +2,15 @@
 //
 // Each entry:
 //   id      letters and numbers only. It is saved with a family's tracked scholarships, so never change or reuse one
-//   due     the last date the sponsor gave, yyyy-mm-dd, for the high school class in cls. Later classes see it as an expected date
+//   due     the last date the provider gave, yyyy-mm-dd, for the high school class in cls. Later classes see it as an expected date
 //   opens   when applications open, if that is still ahead
 //   any     open to students before senior year too
-//   gpa     lowest GPA. weighted: the sponsor counts a weighted one
+//   gpa     lowest GPA. weighted: the provider counts a weighted one
 //   sat/act lowest scores, either one is enough. test: any score will do
 //   states, majors (CIP codes, or the start of one), eth, cit ('us' citizens only, 'pr' permanent residents too, citMore: some others too)
 //   flags   things BoundFor does not ask about, shown for the family to check. need() covers income and need. must() means the
 //           scholarship requires it, so an administrator can hide it from everyone
-//   likes   activities the sponsor says it looks for
+//   likes   activities the provider says it looks for
 //   note    anything about the date or rules a family should know
 import { entryYear } from './calc.js';
 
@@ -33,7 +33,7 @@ export const LIST = [
   { id: 'jimmyrane', name: 'Jimmy Rane Foundation Scholarship', by: 'Jimmy Rane Foundation', url: 'https://www.jimmyranefoundation.org/scholarship-faqs', amount: '$500 to $6,000 a year for up to four years', cls: 2027, due: '2027-02-05', gpa: 3, cit: 'pr', states: 'AL AR DE DC FL GA IL IN IA KS KY LA MD MS MO NE NJ NY NC OH OK PA SC TN TX VA WV'.split(' '), flags: [need('Financial need is an important factor'), also('No older than 20 on August 1, 2027')], note: 'Recommendations are due February 10.' },
   { id: 'hsf', name: 'HSF Scholar Program', by: 'Hispanic Scholarship Fund', url: 'https://www.hsf.net/scholarship', amount: '$500 to $5,000', cls: 2027, opens: '2027-01-05', due: '2027-02-15', gpa: 3, cit: 'pr', citMore: true, flags: [need('Amount depends on financial need'), also('Open to all backgrounds, with a commitment to the Hispanic community'), also('FAFSA required')], likes: ['lead', 'service'] },
   { id: 'davidson', name: 'Davidson Fellows Scholarship', by: 'Davidson Institute', url: 'https://www.davidsongifted.org/gifted-programs/fellows-scholarship/eligibility/how-to-apply/', amount: '$25,000, $50,000 or $100,000', cls: 2027, any: true, due: '2027-02-17', cit: 'pr', flags: [also('A major finished project in science, technology, math, music, literature or philosophy'), also('Age 18 or younger')], likes: ['stem', 'arts', 'write'] },
-  { id: 'central', name: 'Central Scholarship', by: 'Central Scholarship, Maryland', url: 'https://central-scholarship.org/eligibility-faq', amount: '$1,000 to $11,000', cls: 2027, due: '2027-03-01', gpa: 2.8, cit: 'pr', states: ['MD'], note: '2.8 is the GPA the sponsor calls competitive.' },
+  { id: 'central', name: 'Central Scholarship', by: 'Central Scholarship, Maryland', url: 'https://central-scholarship.org/eligibility-faq', amount: '$1,000 to $11,000', cls: 2027, due: '2027-03-01', gpa: 2.8, cit: 'pr', states: ['MD'], note: '2.8 is the GPA the provider calls competitive.' },
   { id: 'mdsenate', name: 'Maryland Senatorial Scholarship', by: 'Your state senator', url: 'https://mhec.maryland.gov/Preparing/Pages/FinancialAid/ProgramDescriptions/prog_senatorial.aspx', amount: '$400 to $14,086 a year in 2026–27', cls: 2027, due: '2027-03-01', states: ['MD'], instate: 'MD', flags: [need('Need counts when the state picks the winners')], note: 'March 1 is the FAFSA date. Your senator sets the application date, so ask their office.' },
   { id: 'mddelegate', name: 'Maryland Delegate Scholarship', by: 'Your state delegate', url: 'https://mhec.maryland.gov/Preparing/Pages/FinancialAid/ProgramDescriptions/prog_delegate.aspx', amount: '$200 to $14,086 a year in 2026–27', cls: 2027, due: '2027-03-01', states: ['MD'], instate: 'MD', flags: [need('Need counts when the state picks the winners')], note: 'March 1 is the FAFSA date. Each delegate sets their own application date, so ask their office.' },
   { id: 'mdaccess', name: 'Guaranteed Access Grant', by: 'Maryland Higher Education Commission', url: 'https://mhec.maryland.gov/preparing/Pages/FinancialAid/ProgramDescriptions/prog_gagrant.aspx', amount: 'Up to $18,000 a year in 2026–27', cls: 2027, due: '2027-03-01', states: ['MD'], instate: 'MD', flags: [must('Low income limit. It was $40,560 for a family of four in 2026–27')], note: 'File the FAFSA by this date. The rules for 2027–28 are not posted yet.' },
@@ -53,7 +53,7 @@ export const LIST = [
   { id: 'elks', name: 'Most Valuable Student Scholarship', by: 'Elks National Foundation', url: 'https://www.elks.org/scholars/scholarships/MVS.cfm', amount: '$1,000 to $7,500 a year for four years', cls: 2027, due: '2026-11-12', cit: 'us', flags: [also('Four-year college')], likes: ['lead', 'service'] },
   { id: 'ronbrown', name: 'Ron Brown Scholarship', by: 'Ron Brown Scholar Program', url: 'https://ronbrown.org/apply/faq/', amount: '$40,000 over four years', cls: 2027, due: '2026-12-01', cit: 'pr', eth: ['black'], flags: [must('Financial need')], likes: ['lead', 'service'] },
   { id: 'afrotc', name: 'Air Force ROTC High School Scholarship', by: 'U.S. Air Force', url: 'https://www.afrotc.com/scholarships/high-school/', amount: 'Tuition, plus a monthly stipend and money for books', cls: 2027, due: '2026-12-11', gpa: 3.3, sat: 1310, act: 28, cit: 'us', flags: [also('Air Force service commitment'), also('Fitness test')], likes: ['sport', 'lead', 'stem'], note: 'Details are from ROTC guides, so confirm them with the Air Force.' },
-  { id: 'horatio', name: 'Horatio Alger National Scholarship', by: 'Horatio Alger Association', url: 'https://horatioalger.org/scholarships-and-services/undergraduate-scholarships/', amount: '$25,000', cls: 2028, due: '2027-03-01', gpa: 2.5, cit: 'us', flags: [must('Family income of $100,000 or less'), also('For students who have overcome hardship')], likes: ['service'], note: 'Apply in junior year. The date is from a scholarship guide, so confirm it with the sponsor.' },
+  { id: 'horatio', name: 'Horatio Alger National Scholarship', by: 'Horatio Alger Association', url: 'https://horatioalger.org/scholarships-and-services/undergraduate-scholarships/', amount: '$25,000', cls: 2028, due: '2027-03-01', gpa: 2.5, cit: 'us', flags: [must('Family income of $100,000 or less'), also('For students who have overcome hardship')], likes: ['service'], note: 'Apply in junior year. The date is from a scholarship guide, so confirm it with the provider.' },
   { id: 'bigfuture', name: 'BigFuture Scholarships', by: 'College Board', url: 'https://bigfuture.collegeboard.org/pay-for-college/bigfuture-scholarships-2028', amount: 'Monthly drawings for $500 and $40,000', cls: 2028, due: '2027-06-30', flags: [need('Families earning under $60,000 can get better odds')], note: 'A drawing, with no essay or GPA. This date is for the first step, a list of three colleges.' }
 ];
 
