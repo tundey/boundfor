@@ -697,14 +697,15 @@ function agreeForm(s) {
 function detailsForm(s, agreed) {
   const m = s.match || {}, n = (k, t, note, min, max, step) => `<label title="${note}">${t}<input type="number" name="${k}" title="${note}" min="${min}" max="${max}" step="${step}" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`;
   const picks = (k, title, note, list) => `<fieldset class="picks"><legend class="lab">${title}<small>${note}</small></legend><div class="chips">${Object.entries(list).map(([v, t]) => `<label><input type="checkbox" name="${k}" value="${v}"${(m[k] || []).includes(v) ? ' checked' : ''}>${t}</label>`).join('')}</div></fieldset>`;
-  form({ title: 'Scholarship details', save: 'Save details', body: `<p class="small muted">Fill in only what you want to. Major, state and graduation year come from ${isStudent() ? 'your profile' : `${esc(first(s))}’s details`}.</p>
+  const d = form({ title: 'Scholarship details', save: 'Save details', body: `<p class="small muted">Fill in only what you want to. Major, state and graduation year come from ${isStudent() ? 'your profile' : `${esc(first(s))}’s details`}.</p>
     <div class="fields four">${n('gpa', 'GPA, unweighted', 'From 0 to 4.0', 0, 4, .01)}${n('gpaW', 'GPA, weighted', 'From 0 to 6.0, if the school gives one', 0, 6, .01)}${n('sat', 'SAT', 'From 400 to 1600', 400, 1600, 10)}${n('act', 'ACT', 'From 1 to 36', 1, 36, 1)}</div>
     ${picks('acts', 'Activities', 'Choose any that fit', Fund.ACTS)}
     ${picks('eth', 'Ethnicity', 'Optional. Some scholarships ask for it', Fund.ETH)}
     <label class="cit">Citizenship<small>Optional. Many scholarships ask for it</small><select name="cit">${opt('', 'Prefer not to say', m.cit || '')}${Object.entries(Fund.CIT).map(([k, t]) => opt(k, t, m.cit)).join('')}</select></label>`,
     onSave: async (v, f) => { const all = new FormData(f), val = k => v[k] === '' ? '' : Number(v[k]);
       await store.saveMatch(s.id, { gpa: val('gpa'), gpaW: val('gpaW'), sat: val('sat'), act: val('act'), acts: all.getAll('acts'), eth: all.getAll('eth'), cit: v.cit, agreed: agreed || { by: me.name, on: today() } }); await reload('Details saved'); },
-    danger: s.match && 'Remove details', onDanger: async () => { await store.deleteMatch(s.id); await reload('Details removed'); } });
+    danger: s.match && 'Remove details', onDanger: () => { ask('Remove scholarship details?', `This deletes ${isStudent() ? 'your' : `${esc(first(s))}’s`} GPA, test scores, activities, ethnicity and citizenship from BoundFor, and the matches go away. Tracked scholarships stay. This can’t be undone.`, 'Remove details',
+      async () => { await store.deleteMatch(s.id); d.close(); d.remove(); await reload('Details removed'); }); return false; } });
 }
 
 /* ---------- compare ---------- */
