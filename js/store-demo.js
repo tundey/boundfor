@@ -19,6 +19,9 @@ const db = {
   admins: ['sample@boundfor.app', 'casey@example.com'], settings: { growth: 3, year: '2027-28', lastBackup: new Date(Date.now() - 34 * 864e5).toLocaleDateString('en-CA') }, ranks: null,
   students: [
     { id: 'maya', name: 'Maya Ellis', email: 'maya@example.com', city: 'Columbia', state: 'MD', side: 'w', major: '5138', gradYear: '2027', code: 'MAYA7K3Q', parentUids: ['p1', 'p2'], parentNames: { p1: 'Sam Ellis', p2: 'Robin Ellis' }, studentUid: 's1', createdBy: 'p1',
+      // Jordan has no scholarship details, so the first-time notice can be seen there.
+      match: { gpa: 3.7, gpaW: 4.2, sat: 1280, act: '', acts: ['service', 'lead', 'sport'], eth: [], cit: 'us', agreed: { by: 'Sam Ellis', on: '2026-12-28' } },
+      tracked: { gereagan: { name: 'GE-Reagan Foundation Scholarship', status: 'plan' }, mdsenate: { name: 'Maryland Senatorial Scholarship', status: 'plan' } },
       colleges: [
         col('c1', 163286, 'University of Maryland, College Park', 'College Park', 'MD', 'offered', '2026-10-28', '2026-12-11', true, costs(11900, 15800, 1250, 3200), 86, { netPrice: [9800, 11200, 15600, 21900, 28400], aid: [pell(), grant('College grant', 4000), grant('State grant', 2000), loan(), work(2000)], programs: [{ c: '5122', t: 'Public Health', n: 310, p: 56000, y: 4, d: 17500 }, { c: '5100', t: 'Health Sciences', n: 120, p: 54000, y: 4, d: 18000 }] }),
         col('c2', 217882, 'Clemson University', 'Clemson', 'SC', 'offered', '2026-10-12', '2026-12-04', true, costs(40100, 14600, 1400, 4100), 82, { contacts: [{ id: 'k1', name: 'Alex Morgan-Reed', area: 'Track and field', title: 'Sprints coach', email: 'coach@example.com', phone: '(555) 010-0142', last: '2026-12-08', note: 'Asked for indoor times after the January meet.' }, { id: 'k2', name: 'Jamie Cole', area: 'Admissions', title: 'Admissions counselor', email: 'admissions@example.com', phone: '', last: '', note: '' }], netPrice: [15300, 16900, 20100, 24200, 26800], aid: [pell(), loan()], dates: { own: [{ id: 'h', name: 'Housing application', date: '2027-02-15', done: false }] }, programs: [{ c: '5138', t: 'Nursing', n: 190, p: 78000, y: 4, d: 21000 }] }),
@@ -105,6 +108,10 @@ export async function createStudent(s, asStudent) {
 }
 export const saveStateAid = async (sid, done) => { get(sid).aidDone = done; };
 export const updateStudent = async (sid, s) => { Object.assign(get(sid), pick(s)); };
+export const saveMatch = async (sid, m) => { get(sid).match = clone(m); };
+export const deleteMatch = async sid => { delete get(sid).match; };
+export const saveTracked = async (sid, key, x) => { (get(sid).tracked ??= {})[key] = clone(x); };
+export const deleteTracked = async (sid, key) => { delete get(sid).tracked?.[key]; };
 const byCode = raw => { const s = db.students.find(s => s.code === cleanCode(raw)); if (!s) throw new Error('No student has that code. Check it with your family and try again.'); return s; };
 export async function linkByCode(raw, name) { const s = byCode(raw); if (!s.parentUids.includes(user.uid)) s.parentUids.push(user.uid); s.parentNames[user.uid] = name; return s.id; }
 export async function claimByCode(raw) { const s = byCode(raw); if (s.studentUid) throw new Error('That student already has a sign-in. Ask your family to check the code.'); s.studentUid = user.uid; return s.id; }

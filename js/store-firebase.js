@@ -117,6 +117,11 @@ export async function createStudent(s, asStudent) {
 }
 export const saveStateAid = (id, done) => updateDoc(doc(db, 'students', id), { aidDone: done });
 export const updateStudent = (id, s) => updateDoc(doc(db, 'students', id), info(s));
+// Details for matching scholarships, and the scholarships a family tracks. Both are kept on the student, so they are deleted, backed up and protected with it.
+export const saveMatch = (id, match) => updateDoc(doc(db, 'students', id), { match });
+export const deleteMatch = id => updateDoc(doc(db, 'students', id), { match: S.deleteField() });
+export const saveTracked = (id, key, entry) => updateDoc(doc(db, 'students', id), { ['tracked.' + key]: entry });
+export const deleteTracked = (id, key) => updateDoc(doc(db, 'students', id), { ['tracked.' + key]: S.deleteField() });
 
 async function studentIdFor(raw) {
   const code = cleanCode(raw), d = code.length === 8 && await getDoc(doc(db, 'codes', code));
